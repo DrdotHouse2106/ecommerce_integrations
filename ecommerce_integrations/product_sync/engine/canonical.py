@@ -1595,10 +1595,38 @@ def _prefer_webp(images: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return _FRAPPE_SUFFIX.sub("", base).lower(), ext.lower()
 
     webp = {stem(i["url"])[0]: i for i in images if stem(i["url"])[1] == "webp"}
+
+    # Fallback for all-digit clash suffixes ("…-1750049.webp" next to
+    # "…-145826e.jpg"): strip any 6-hex tail, but only pair when exactly
+    # one WebP and one other file share the result, so numbered photo
+    # series never lose a picture.
+    def loose(url: str) -> str:
+        base = url.rsplit("/", 1)[-1].rpartition(".")[0]
+        return re.sub(r"[0-9a-f]{6}$", "", base, flags=re.I).lower()
+
+    by_loose: dict[str, list[dict]] = {}
+    for i in images:
+        by_loose.setdefault(loose(i["url"]), []).append(i)
+
+    def tail(url: str) -> str:
+        return url.rsplit("/", 1)[-1].rpartition(".")[0][-6:].lower()
+
+    def loose_twin(img: dict) -> dict | None:
+        group = by_loose.get(loose(img["url"])) or []
+        webps = [g for g in group if stem(g["url"])[1] == "webp"]
+        # At least one tail must hold a letter, i.e. be a real clash
+        # suffix: "SK000037.jpg" / "SK000038.webp" stay two pictures.
+        if (
+            len(group) == 2 and len(webps) == 1 and webps[0] is not img
+            and re.search(r"[a-f]", tail(img["url"]) + tail(webps[0]["url"]))
+        ):
+            return webps[0]
+        return None
+
     out = []
     for img in images:
         key, ext = stem(img["url"])
-        twin = webp.get(key)
+        twin = webp.get(key) or (None if ext == "webp" else loose_twin(img))
         if ext == "webp" or twin is None:
             out.append(img)
         elif img.get("primary"):
