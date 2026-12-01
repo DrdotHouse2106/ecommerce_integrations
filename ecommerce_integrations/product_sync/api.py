@@ -693,7 +693,9 @@ def start_apply(sync: str, *, with_snapshot: bool = True) -> dict:
     frappe.enqueue(
         "ecommerce_integrations.product_sync.tasks.apply_sync",
         queue="long",
-        timeout=3600,
+        # Same backstop as the cron path: a full-catalogue apply takes
+        # hours; hung workers are reaped by the heartbeat sweeper.
+        timeout=86400,
         is_async=True,
         job_name=f"product_sync:apply:{sync}",
         sync_name=sync,
