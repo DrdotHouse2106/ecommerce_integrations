@@ -2190,30 +2190,43 @@ def _canonical_categories(item, sync) -> dict[str, Any]:
     The IG name is kept under a sibling key so the preview UI can
     still show "would link to <name>" without re-reading the Item.
     """
-    ig_name = _norm_str(getattr(item, "item_group", ""))
     backend = (getattr(sync, "backend", "") or "").strip()
-    ids: list[str] = []
-    if ig_name and backend:
-        try:
-            import frappe
-            field = (
-                "shopware_category_id" if backend == "Shopware"
-                else "medusa_category_id" if backend == "Medusa"
-                else None
-            )
-            if field:
-                # ``frappe.get_meta`` cache means this is a cheap check.
-                meta = frappe.get_meta("Item Group")
-                if any(f.fieldname == field for f in meta.fields):
-                    cat_id = frappe.db.get_value("Item Group", ig_name, field)
-                    if cat_id:
-                        ids = [cat_id]
-        except Exception:  # noqa: BLE001 — never crash the hash builder
-            pass
-    # Only the resolved UUID list goes into the hash. The IG name is
-    # ERPNext-local and never appears on the Shopware side, so hashing
-    # it would force permanent drift (live always emits "").
+    field = (
+        "shopware_category_id" if backend == "Shopware"
+        else "medusa_category_id" if backend == "Medusa"
+        else None
+    )
+    ids = item_category_ids(item, field) if field else []
     return {"ids": ids}
+
+
+def item_category_ids(item, field: str) -> list[str]:
+    """Sorted backend-category ids of the Item Group and every
+    ``additional_item_groups`` row (multi-category assignment).
+
+    Groups without a mapping are skipped. The IG → id map is read once
+    per job and memoised on ``frappe.local``; never raises."""
+    groups = [getattr(item, "item_group", None)] + [
+        getattr(r, "item_group", None)
+        for r in (getattr(item, "additional_item_groups", None) or [])
+    ]
+    try:
+        import frappe
+        cache = getattr(frappe.local, "_psync_ig_category_ids", None)
+        if cache is None:
+            cache = frappe.local._psync_ig_category_ids = {}
+        if field not in cache:
+            cache[field] = (
+                dict(frappe.get_all(
+                    "Item Group", filters={field: ["is", "set"]},
+                    fields=["name", field], as_list=True,
+                ))
+                if frappe.get_meta("Item Group").has_field(field) else {}
+            )
+        mapping = cache[field]
+    except Exception:  # noqa: BLE001 — never crash the hash builder
+        return []
+    return sorted({mapping[g] for g in groups if g and mapping.get(g)})
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────

@@ -1035,6 +1035,8 @@ def _apply_batch(
         _phase_c_session.__enter__()
     else:
         _phase_c_session = None
+    # Category links to remove, collected per batch: (meta, product id, ids).
+    _cat_unlinks: list[tuple[dict, str, list[str]]] = []
     try:
         for meta, row in zip(metadata, results, strict=False):
             err = row.get("error")
@@ -1077,7 +1079,7 @@ def _apply_batch(
                 proposed_hash=meta["proposed_hash"],
                 run_name=run_name,
                 existing_row=meta["ecom_row"],
-                canonical=meta.get("canonical"),
+                canonical=_category_reconcile(meta, new_external_id, _cat_unlinks),
             )
             # After the upsert, push images via the backend's dedicated
             # two-step media flow (Shopware needs an explicit
@@ -1657,6 +1659,9 @@ def _apply_batch(
             else:
                 result.updated += 1
     finally:
+        # Before the session closes, and also when the loop raised:
+        # persisted items must not lose their queued unlinks.
+        _flush_category_unlinks(adapter, _cat_unlinks, integration_key, result)
         # Close the shared Phase-C Shopware session (no-op when backend
         # is not Shopware) and restore the ambient-client slot even when
         # a per-item step raised — leaking the ambient client would make
@@ -1836,6 +1841,70 @@ def _ensure_brands_for_run(*, sync_doc, plan, adapter, run_name: str) -> None:
             except Exception:  # noqa: BLE001
                 pass
         frappe.db.commit()
+
+
+def _category_reconcile(meta: dict, external_id: str, unlinks: list) -> dict | None:
+    """Return the canonical to store for an applied item and queue the
+    category links to remove.
+
+    The bulk upsert only adds category links. Links this Sync pushed
+    last time (stored canonical) but no longer wants are queued for
+    removal; links set by hand or by another tool are never touched.
+    An empty or absent new list means "no opinion" (categories off or
+    mapping missing): nothing is removed and the old ids are carried forward in
+    the stored canonical so a later run can still remove them."""
+    from ecommerce_integrations.product_sync.engine.canonical import decode_canonical
+
+    canonical = meta.get("canonical")
+    if not canonical:
+        return canonical
+    stored = decode_canonical((meta.get("ecom_row") or {}).get("last_synced_canonical") or "") or {}
+    old_ids = set((stored.get("categories") or {}).get("ids") or [])
+    new_ids = set((canonical.get("categories") or {}).get("ids") or [])
+    if not new_ids:
+        return {**canonical, "categories": {"ids": sorted(old_ids)}} if old_ids else canonical
+    if old_ids - new_ids and external_id:
+        unlinks.append((meta, external_id, sorted(old_ids - new_ids)))
+    return canonical
+
+
+def _flush_category_unlinks(adapter, unlinks: list, integration_key: str, result) -> None:
+    """Remove the queued category links in one backend call, per item
+    when the batch call fails (Shopware syncs are atomic). On failure the
+    dropped ids are kept in the stored canonical and the hash is
+    cleared, so the next run retries."""
+    unlink = getattr(adapter, "unlink_product_categories", None)
+    if not unlinks or not callable(unlink):
+        return
+    try:
+        unlink([(pid, cid) for _m, pid, ids in unlinks for cid in ids])
+        return
+    except Exception:  # noqa: BLE001 — atomic batch: isolate the bad item
+        pass
+    from ecommerce_integrations.product_sync.engine.canonical import (
+        decode_canonical,
+        encode_canonical,
+    )
+    for meta, pid, ids in unlinks:
+        try:
+            unlink([(pid, cid) for cid in ids])
+        except Exception as exc:  # noqa: BLE001
+            result.errors.append(f"{meta['item_code']}: category unlink failed: {exc}")
+            try:
+                name = frappe.db.get_value(
+                    _ECOMMERCE_ITEM_DOCTYPE,
+                    {"erpnext_item_code": meta["item_code"], "integration": integration_key},
+                )
+                stored = decode_canonical(frappe.db.get_value(
+                    _ECOMMERCE_ITEM_DOCTYPE, name, "last_synced_canonical") or "") or {}
+                kept = set((stored.get("categories") or {}).get("ids") or []) | set(ids)
+                stored["categories"] = {"ids": sorted(kept)}
+                frappe.db.set_value(_ECOMMERCE_ITEM_DOCTYPE, name, {
+                    "last_synced_hash": "",
+                    "last_synced_canonical": encode_canonical(stored),
+                }, update_modified=False)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _invalidate_stored_canonical_section(

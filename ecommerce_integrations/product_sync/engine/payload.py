@@ -752,23 +752,17 @@ def build_medusa_payload(
 
 
 def _resolve_shopware_category_ids(item) -> list[str]:
-    """Look up the Shopware-category UUID for an Item's Item Group.
+    """Look up the Shopware-category UUIDs for an Item's Item Group and
+    its ``additional_item_groups``.
 
     Reads ``Item Group.shopware_category_id`` — populated by Catalog
     Mirror's apply step. Returns ``[]`` if the Item has no item_group
     or the IG has no mapping (e.g. Catalog Mirror never ran). Failures
     are swallowed so a single broken row can't crash the apply loop.
     """
-    ig = getattr(item, "item_group", None)
-    if not ig:
-        return []
-    try:
-        cat_id = frappe.db.get_value(
-            "Item Group", ig, "shopware_category_id",
-        )
-    except Exception:  # noqa: BLE001
-        return []
-    return [cat_id] if cat_id else []
+    from ecommerce_integrations.product_sync.engine.canonical import item_category_ids
+
+    return item_category_ids(item, "shopware_category_id")
 
 
 def _resolve_medusa_category_ids(item) -> list[str]:
@@ -778,16 +772,9 @@ def _resolve_medusa_category_ids(item) -> list[str]:
     this in the Medusa apply path). Same swallow-and-return-empty
     semantics so a broken row doesn't stop the rest of the push.
     """
-    ig = getattr(item, "item_group", None)
-    if not ig:
-        return []
-    try:
-        cat_id = frappe.db.get_value(
-            "Item Group", ig, "medusa_category_id",
-        )
-    except Exception:  # noqa: BLE001
-        return []
-    return [cat_id] if cat_id else []
+    from ecommerce_integrations.product_sync.engine.canonical import item_category_ids
+
+    return item_category_ids(item, "medusa_category_id")
 
 
 def _default_currency() -> str:

@@ -25,6 +25,7 @@ Estimated speedup at 30k items: ~6 min → ~5 s.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 import frappe
@@ -99,6 +100,9 @@ class ItemSnapshot:
     attributes: list[Any] = field(default_factory=list)
     barcodes: list[Any] = field(default_factory=list)
     taxes: list[Any] = field(default_factory=list)
+    # Item Additional Group rows (multi-category) — read by
+    # ``canonical.item_category_ids``; same hash-parity requirement.
+    additional_item_groups: list[Any] = field(default_factory=list)
     # Item Ecommerce Property rows. ``None`` means "not loaded" and
     # makes the canonical builder fall back to its per-item SQL; the
     # BulkContext loader always sets a list (possibly empty) so the
@@ -197,6 +201,7 @@ class BulkContext:
         self._load_taxes(codes)
         self._load_dynamic_fields(codes)
         self._load_ecommerce_properties(codes)
+        self._load_additional_item_groups(codes)
 
     # ─── Loaders ────────────────────────────────────────────────────
 
@@ -459,6 +464,25 @@ class BulkContext:
                     sync_to_medusa=int(r["sync_to_medusa"] or 0),
                 ),
             )
+
+    def _load_additional_item_groups(self, item_codes: list[str]) -> None:
+        """Pre-load ``Item.additional_item_groups`` in one query. Silent
+        no-op when the child doctype isn't installed."""
+        try:
+            rows = frappe.db.sql(
+                """SELECT parent, item_group FROM `tabItem Additional Group`
+                   WHERE parent IN %(codes)s AND parenttype = 'Item'
+                     AND parentfield = 'additional_item_groups'
+                   ORDER BY parent, idx""",
+                {"codes": tuple(item_codes) or ("__none__",)},
+                as_dict=True,
+            )
+        except Exception:  # noqa: BLE001 — doctype not installed
+            return
+        for r in rows:
+            snap = self._items.get(r["parent"])
+            if snap is not None and r["item_group"]:
+                snap.additional_item_groups.append(SimpleNamespace(item_group=r["item_group"]))
 
     def _load_taxes(self, item_codes: list[str]) -> None:
         """Pre-load Item Tax template assignments. The canonical's

@@ -723,6 +723,20 @@ class ShopwareProductAdapter(ProductAdapter):
             counters["deleted"] = len(stale)
         return counters
 
+    def unlink_product_categories(self, pairs: list[tuple[str, str]]) -> None:
+        """Delete ``product_category`` links given as (product id,
+        category id) pairs in one call. The bulk upsert merges
+        ``categories`` and never removes one."""
+        if not pairs:
+            return
+        _with_client(lambda client: client.request_post("_action/sync", payload={
+            "unlink": {
+                "entity": "product_category",
+                "action": "delete",
+                "payload": [{"productId": p, "categoryId": c} for p, c in pairs],
+            },
+        }))
+
     def reconcile_product_properties(
         self,
         external_id: str,
