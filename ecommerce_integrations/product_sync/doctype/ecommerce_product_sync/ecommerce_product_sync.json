@@ -279,7 +279,7 @@
    "label": "Lieferzeit bei nur Fremdbestand",
    "fieldtype": "Data",
    "depends_on": "eval:doc.sync_inventory && doc.inventory_extra_field",
-   "description": "Lieferzeit wie im Shop benannt (z. B. 2-5 Tage), solange nur der Fremdbestand verf\u00fcgbar ist. Leer: Lieferzeit des Artikels."
+   "description": "Lieferzeit wie im Shop benannt (z. B. 2-5 Tage), solange nur der Fremdbestand verf\u00fcgbar ist (nur Shopware). Leer: Lieferzeit des Artikels."
   },
   {
    "fieldname": "column_break_fields",
