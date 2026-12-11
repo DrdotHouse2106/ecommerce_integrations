@@ -31,6 +31,9 @@
   "sync_inventory",
   "inventory_warehouse",
   "inventory_item_flag",
+  "inventory_subtract_reserved",
+  "inventory_extra_field",
+  "inventory_extra_delivery_time",
   "column_break_fields",
   "sync_images",
   "sync_properties",
@@ -255,6 +258,28 @@
    "fieldtype": "Data",
    "depends_on": "sync_inventory",
    "description": "Feldname eines Ankreuzfelds am Artikel. Gesetzt: Bestand wird nur f\u00fcr Artikel mit Haken \u00fcbertragen, bei den anderen bleibt der Shop-Bestand unver\u00e4ndert."
+  },
+  {
+   "fieldname": "inventory_subtract_reserved",
+   "label": "Reservierte Menge abziehen",
+   "fieldtype": "Check",
+   "default": "0",
+   "depends_on": "sync_inventory",
+   "description": "Zieht die in offenen Kundenauftr\u00e4gen reservierte Menge vom Bestand ab, damit der Stundenlauf den bei einer Bestellung verringerten Shop-Bestand nicht wieder anhebt. Z\u00e4hlt nur gebuchte Auftr\u00e4ge. Mehr reserviert als am Lager ergibt 0. Der Bestandsabgleich in den Shopware-Einstellungen muss aus sein."
+  },
+  {
+   "fieldname": "inventory_extra_field",
+   "label": "Zus\u00e4tzlicher Bestand aus Artikelfeld",
+   "fieldtype": "Data",
+   "depends_on": "sync_inventory",
+   "description": "Feldname eines Zahlenfelds am Artikel mit verf\u00fcgbarem Fremdbestand (z. B. beim Lieferanten). Wird zum Bestand addiert (nur Shopware)."
+  },
+  {
+   "fieldname": "inventory_extra_delivery_time",
+   "label": "Lieferzeit bei nur Fremdbestand",
+   "fieldtype": "Data",
+   "depends_on": "eval:doc.sync_inventory && doc.inventory_extra_field",
+   "description": "Lieferzeit wie im Shop benannt (z. B. 2-5 Tage), solange nur der Fremdbestand verf\u00fcgbar ist. Leer: Lieferzeit des Artikels."
   },
   {
    "fieldname": "column_break_fields",
@@ -637,7 +662,7 @@
  "index_web_pages_for_search": 1,
  "istable": 0,
  "links": [],
- "modified": "2026-11-26 01:00:00.000000",
+ "modified": "2026-12-11 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Product Sync",
  "name": "Ecommerce Product Sync",

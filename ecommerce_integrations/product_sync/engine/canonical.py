@@ -117,6 +117,8 @@ from typing import Any
 # wc_average_delivery_time → Shopware Setting default — the bump
 # ensures items that were previously falling straight through to the
 # global default re-hash once the WeClapp field starts winning instead.
+# No bump for the inventory options (reserved qty, outside stock, its
+# delivery time): with them off the inventory section stays ``{"qty": x}``.
 PAYLOAD_VERSION = 10
 
 # Float precision for hashing. 4 decimals is "1/100th of a cent" —
@@ -1460,13 +1462,14 @@ def _inventory_enabled_for(item, sync) -> bool:
     )
 
 
-def _warehouse_stock(warehouse: str) -> dict[str, float]:
-    """Stock per item in ``warehouse`` and all warehouses below it."""
+def _warehouse_stock(warehouse: str) -> dict[str, tuple[float, float]]:
+    """(actual, reserved) per item in ``warehouse`` and all warehouses below it."""
     import frappe
 
     def load():
         rows = frappe.db.sql(
-            """SELECT b.item_code, COALESCE(SUM(b.actual_qty), 0)
+            """SELECT b.item_code, COALESCE(SUM(b.actual_qty), 0),
+                      COALESCE(SUM(b.reserved_qty), 0)
                FROM `tabBin` b
                JOIN `tabWarehouse` w ON w.name = b.warehouse
                JOIN `tabWarehouse` p ON p.name = %s
@@ -1474,30 +1477,63 @@ def _warehouse_stock(warehouse: str) -> dict[str, float]:
                GROUP BY b.item_code""",
             (warehouse,),
         )
-        return {code: float(qty or 0) for code, qty in rows}
+        return {code: (float(qty or 0), float(res or 0)) for code, qty, res in rows}
 
     return _run_memo(f"warehouse_stock:{warehouse}", load)
 
 
-def _canonical_inventory(item, sync, ctx=None) -> dict[str, Any]:
-    """Sum stock across warehouses (or only ``inventory_warehouse`` and its
-    children when set). Uses ``ctx.stock_for`` for O(1) when running over
-    a bulk pre-load; falls back to per-item SQL otherwise."""
-    warehouse = (getattr(sync, "inventory_warehouse", None) or "").strip()
-    if warehouse:
-        return {"qty": _normalize_float(_warehouse_stock(warehouse).get(item.item_code, 0.0))}
-    if ctx is not None:
-        return {"qty": _normalize_float(ctx.stock_for(item.item_code))}
-
+def _extra_stock(item_code: str, field: str) -> float:
+    """Value of the Item number field ``field`` (stock available from
+    outside, e.g. a drop-shipping supplier). Loaded once per job for all
+    items with a positive value; bulk snapshots don't carry custom fields."""
     import frappe
 
-    qty = frappe.db.sql(
-        """SELECT COALESCE(SUM(actual_qty), 0)
-           FROM `tabBin` WHERE item_code = %s""",
-        (item.item_code,),
-    )
-    total = float(qty[0][0]) if qty else 0.0
-    return {"qty": _normalize_float(total)}
+    def load():
+        df = frappe.get_meta("Item").get_field(field)
+        if not df or df.fieldtype not in ("Int", "Float", "Currency"):
+            return {}
+        rows = frappe.get_all("Item", filters={field: [">", 0]}, fields=["name", field], limit=0)
+        return {r["name"]: float(r[field] or 0) for r in rows}
+
+    return _run_memo(f"extra_stock:{field}", load).get(item_code, 0.0)
+
+
+def _canonical_inventory(item, sync, ctx=None) -> dict[str, Any]:
+    """Stock across all warehouses (or only ``inventory_warehouse`` and its
+    children when set). Optional: minus reserved qty of open Sales Orders
+    (``inventory_subtract_reserved``), plus an outside stock from an Item
+    field (``inventory_extra_field``). When only the outside stock is
+    available, ``inventory_extra_delivery_time`` replaces the delivery time.
+    Uses ``ctx`` for O(1) lookups over a bulk pre-load; per-item SQL otherwise."""
+    code = item.item_code
+    warehouse = (getattr(sync, "inventory_warehouse", None) or "").strip()
+    if warehouse:
+        actual, reserved = _warehouse_stock(warehouse).get(code, (0.0, 0.0))
+    elif ctx is not None:
+        actual, reserved = ctx.stock_for(code), ctx.reserved_for(code)
+    else:
+        import frappe
+
+        row = frappe.db.sql(
+            """SELECT COALESCE(SUM(actual_qty), 0), COALESCE(SUM(reserved_qty), 0)
+               FROM `tabBin` WHERE item_code = %s""",
+            (code,),
+        )
+        actual, reserved = (float(row[0][0]), float(row[0][1])) if row else (0.0, 0.0)
+    qty = actual
+    if getattr(sync, "inventory_subtract_reserved", 0):
+        # More reserved than on hand (backorders) means nothing left to sell.
+        qty = max(actual - reserved, 0.0)
+    out: dict[str, Any] = {}
+    field = (getattr(sync, "inventory_extra_field", None) or "").strip()
+    extra = _extra_stock(code, field) if field else 0.0
+    if extra > 0:
+        delivery = (getattr(sync, "inventory_extra_delivery_time", None) or "").strip()
+        if qty <= 0 and delivery:
+            out["delivery_time"] = delivery
+        qty += extra
+    out["qty"] = _normalize_float(qty)
+    return out
 
 
 def _file_proxy_token(url: str) -> str:

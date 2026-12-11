@@ -9,7 +9,7 @@ DB — roughly 6 minutes wall-clock.
 
 1. ``tabItem`` rows for every code in scope (all canonical-relevant
    fields).
-2. ``tabBin`` ``SUM(actual_qty)`` GROUP BY ``item_code``.
+2. ``tabBin`` ``SUM(actual_qty)``, ``SUM(reserved_qty)`` GROUP BY ``item_code``.
 3. ``tabItem Price`` filtered to the price lists this Sync touches.
 4. ``tabFile`` attached to any of the in-scope items.
 5. ``tabItem Barcode`` for EAN/UPC.
@@ -187,6 +187,7 @@ class BulkContext:
     def __init__(self, item_codes: list[str], price_lists: list[str]):
         self._items: dict[str, ItemSnapshot] = {}
         self._stock: dict[str, float] = {}
+        self._reserved: dict[str, float] = {}
         self._prices: dict[tuple[str, str], float] = {}
         self._images: dict[str, list[str]] = {}
         if not item_codes:
@@ -280,7 +281,8 @@ class BulkContext:
 
     def _load_stock(self, item_codes: list[str]) -> None:
         rows = frappe.db.sql(
-            """SELECT item_code, COALESCE(SUM(actual_qty), 0) AS qty
+            """SELECT item_code, COALESCE(SUM(actual_qty), 0) AS qty,
+                      COALESCE(SUM(reserved_qty), 0) AS reserved
                FROM `tabBin`
                WHERE item_code IN %(codes)s
                GROUP BY item_code""",
@@ -289,6 +291,7 @@ class BulkContext:
         )
         for r in rows:
             self._stock[r["item_code"]] = float(r["qty"] or 0)
+            self._reserved[r["item_code"]] = float(r["reserved"] or 0)
 
     def _load_prices(self, item_codes: list[str], price_lists: list[str]) -> None:
         if not price_lists:
@@ -516,6 +519,9 @@ class BulkContext:
 
     def stock_for(self, item_code: str) -> float:
         return self._stock.get(item_code, 0.0)
+
+    def reserved_for(self, item_code: str) -> float:
+        return self._reserved.get(item_code, 0.0)
 
     def price_for(self, item_code: str, price_list: str) -> float | None:
         if not price_list:

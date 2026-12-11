@@ -182,7 +182,7 @@ def build_shopware_payload(
                        deliveryTime, restockTime, minPurchase/purchaseSteps,
                        weight/height/width/length, isCloseout,
                        grundpreisUnit/referenceUnit/purchaseUnit
-    - ``inventory``  → stock
+    - ``inventory``  → stock (+ deliveryTime while only outside stock)
     - ``pricing``    → price, taxId
     - ``categories`` → categories
     - ``properties`` → manufacturer
@@ -367,10 +367,18 @@ def build_shopware_payload(
     # per-item overhead is a cached dict lookup. Setting
     # ``deliveryTimeId`` on the product is what surfaces the
     # "Lieferzeit" badge on the PDP + listing.
-    if _wants("basic"):
-        delivery_time_str = (basic.get("delivery_time") or "").strip()
+    # The inventory section overrides it while only outside stock is
+    # available (``inventory_extra_delivery_time``). A stock change re-sends
+    # the effective value only when that override is or was in play; when it
+    # ends and the item has no delivery time of its own, clear it.
+    override = inventory.get("delivery_time")
+    prev_override = ((prev_canonical or {}).get("inventory") or {}).get("delivery_time")
+    if _wants("basic") or (_wants("inventory") and (override or prev_override)):
+        delivery_time_str = (override or basic.get("delivery_time") or "").strip()
         if delivery_time_str:
             payload["deliveryTime"] = delivery_time_str
+        elif prev_override:
+            payload["deliveryTimeId"] = None
 
         # Days until back-in-stock — plain int column on the Shopware
         # product entity (no separate entity to resolve, unlike
