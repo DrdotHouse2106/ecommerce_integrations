@@ -398,6 +398,14 @@ CUSTOM_FIELDS = {
             "read_only": 1,
             "translatable": 0,
         },
+        {
+            "fieldname": "skip_auto_invoice",
+            "label": "Keine Rechnung",
+            "fieldtype": "Check",
+            "insert_after": "shopware_delivery_id",
+            "allow_on_submit": 0,
+            "description": "Keine automatische Rechnung beim Buchen (z. B. Ersatzlieferung, Muster).",
+        },
     ],
     "Sales Invoice": [
         {

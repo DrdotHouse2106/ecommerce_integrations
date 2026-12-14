@@ -31,6 +31,21 @@ class TestDeliveryStatus(unittest.TestCase):
         self.assertEqual(self._submit(100), "ship")
         self.assertEqual(self._submit(40), "ship_partially")
 
+    def test_skip_auto_invoice(self):
+        from ecommerce_integrations.shopware6 import status_sync as ss
+        for skip, calls in ((0, 2), (1, 1)):
+            doc = SimpleNamespace(name="DN-1", lr_no="", skip_auto_invoice=skip,
+                                  items=[SimpleNamespace(against_sales_order="SO-1")])
+            values = {"shopware_order_id": "ord-1", "per_delivered": 100}
+            with patch.object(ss, "is_shopware_enabled", return_value=True), \
+                 patch.object(ss.frappe.db, "get_value", side_effect=lambda dt, n, f: values.get(f)), \
+                 patch.object(ss.frappe, "enqueue") as enq, \
+                 patch.object(ss, "create_shopware_log"), \
+                 patch.object(ss, "ORDER_ID_FIELD", "shopware_order_id"), \
+                 patch.object(ss.frappe, "get_cached_doc", return_value=SimpleNamespace(auto_create_invoice_on_shipment=1)):
+                ss.on_delivery_note_submit(doc)
+            self.assertEqual(enq.call_count, calls)
+
     def test_tracking_codes_are_merged(self):
         from ecommerce_integrations.shopware6 import status_sync as ss
         client = MagicMock()

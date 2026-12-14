@@ -240,7 +240,7 @@ def on_delivery_note_submit(doc, method=None):
     # 2. Auto-create Sales Invoice from Delivery Note
     # This is the legally correct approach: invoice after shipment (Versand)
     setting = frappe.get_cached_doc(SETTING_DOCTYPE)
-    if getattr(setting, "auto_create_invoice_on_shipment", True):
+    if getattr(setting, "auto_create_invoice_on_shipment", True) and not getattr(doc, "skip_auto_invoice", 0):
         frappe.enqueue(
             create_invoice_from_delivery_note,
             delivery_note_name=doc.name,
