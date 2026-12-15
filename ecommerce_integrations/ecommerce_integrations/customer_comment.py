@@ -46,6 +46,12 @@ HIGHLIGHT_PREFIXES_CONFIG_KEY = "ecommerce_comment_highlight_prefixes"
 
 DOWNSTREAM_DOCTYPES = ("Delivery Note", "Pick List", "Packing Slip")
 
+# Storefronts that separate "message to the shop" from "note for the courier"
+# fill these via checkout-field mappings. Both travel downstream like the
+# comment; the opt-out tells label integrations to omit e-mail and phone.
+DELIVERY_HINT_FIELD = "ecommerce_delivery_hint"
+CARRIER_OPTOUT_FIELD = "ecommerce_carrier_data_optout"
+
 _TAG_RE = re.compile(r"<[^>]*>")
 _BREAK_TAG_RE = re.compile(r"<\s*(br|/p|/div|/li)\s*/?\s*>", re.IGNORECASE)
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
@@ -96,18 +102,47 @@ def _highlight_field() -> dict:
 	}
 
 
+def _extra_fields(insert_after: str, *, downstream: bool) -> list[dict]:
+	ro = {"read_only": 1} if downstream else {"allow_on_submit": 1}
+	return [
+		{
+			"fieldname": DELIVERY_HINT_FIELD,
+			"label": "Hinweis für die Zustellung",
+			"fieldtype": "Small Text",
+			"insert_after": insert_after,
+			"no_copy": 1,
+			"translatable": 0,
+			"description": "Für Lieferschein und Zustellung (z. B. Abstellort). Löst keine Benachrichtigung aus.",
+			**ro,
+		},
+		{
+			"fieldname": CARRIER_OPTOUT_FIELD,
+			"label": "E-Mail/Telefon nicht an Versanddienstleister",
+			"fieldtype": "Check",
+			"insert_after": DELIVERY_HINT_FIELD,
+			"no_copy": 1,
+			"print_hide": 1,
+			"description": "Kunde hat der Weitergabe an den Versanddienstleister widersprochen.",
+			**ro,
+		},
+	]
+
+
 CUSTOMER_COMMENT_FIELDS = {
 	"Sales Order": [
 		_comment_field("Kundenkommentar", "customer_name", downstream=False),
 		_highlight_field(),
+		*_extra_fields(HIGHLIGHT_FIELD, downstream=False),
 	],
 	"Delivery Note": [
 		_comment_field("Kundenkommentar (aus Auftrag)", "customer_name", downstream=True),
 		_highlight_field(),
+		*_extra_fields(HIGHLIGHT_FIELD, downstream=True),
 	],
 	"Pick List": [
 		_comment_field("Kundenkommentar (aus Auftrag)", "customer", downstream=True),
 		_highlight_field(),
+		*_extra_fields(HIGHLIGHT_FIELD, downstream=True),
 	],
 	"Packing Slip": [
 		_comment_field("Kundenkommentar (aus Auftrag)", "delivery_note", downstream=True),
@@ -261,33 +296,49 @@ def sales_order_validate(doc, method=None):
 	comment = normalize_customer_comment(doc.get(COMMENT_FIELD))
 	if comment != (doc.get(COMMENT_FIELD) or ""):
 		doc.set(COMMENT_FIELD, comment)
+	if doc.meta.has_field(DELIVERY_HINT_FIELD):
+		doc.set(DELIVERY_HINT_FIELD, normalize_customer_comment(doc.get(DELIVERY_HINT_FIELD), 500))
 	highlight = 1 if is_highlighted(comment) else 0
 	if (doc.get(HIGHLIGHT_FIELD) or 0) != highlight:
 		doc.set(HIGHLIGHT_FIELD, highlight)
 
 
-def _comments_from_sales_orders(so_names: Iterable[str]) -> tuple[str, int]:
+def _extras(doctype: str) -> list[str]:
+	meta = frappe.get_meta(doctype)
+	return [f for f in (DELIVERY_HINT_FIELD, CARRIER_OPTOUT_FIELD) if meta.has_field(f)]
+
+
+def _comments_from_sales_orders(so_names: Iterable[str]) -> dict:
 	ordered = []
 	for name in so_names:
 		if name and name not in ordered:
 			ordered.append(name)
 	if not ordered or not _has_fields("Sales Order"):
-		return "", 0
+		return {COMMENT_FIELD: "", HIGHLIGHT_FIELD: 0}
 
+	extras = _extras("Sales Order")
 	rows = frappe.get_all(
 		"Sales Order",
 		filters={"name": ("in", ordered)},
-		fields=["name", COMMENT_FIELD, HIGHLIGHT_FIELD],
+		fields=["name", COMMENT_FIELD, HIGHLIGHT_FIELD, *extras],
 	)
 	by_name = {r.name: r for r in rows}
-	comments = {so: (by_name[so].get(COMMENT_FIELD) or "") for so in ordered if so in by_name}
-	highlight = int(any(by_name[so].get(HIGHLIGHT_FIELD) for so in ordered if so in by_name))
-	return combine_comments(comments), highlight
+	found = [by_name[so] for so in ordered if so in by_name]
+	values = {
+		COMMENT_FIELD: combine_comments({r.name: r.get(COMMENT_FIELD) or "" for r in found}),
+		HIGHLIGHT_FIELD: int(any(r.get(HIGHLIGHT_FIELD) for r in found)),
+	}
+	if DELIVERY_HINT_FIELD in extras:
+		values[DELIVERY_HINT_FIELD] = combine_comments({r.name: r.get(DELIVERY_HINT_FIELD) or "" for r in found})
+	if CARRIER_OPTOUT_FIELD in extras:
+		values[CARRIER_OPTOUT_FIELD] = int(any(r.get(CARRIER_OPTOUT_FIELD) for r in found))
+	return values
 
 
-def _apply_downstream(doc, comment: str, highlight: int) -> None:
-	doc.set(COMMENT_FIELD, comment)
-	doc.set(HIGHLIGHT_FIELD, highlight)
+def _apply_downstream(doc, values: dict) -> None:
+	for field, value in values.items():
+		if doc.meta.has_field(field):
+			doc.set(field, value)
 
 
 def propagate_to_delivery_note(doc, method=None):
@@ -297,7 +348,7 @@ def propagate_to_delivery_note(doc, method=None):
 	so_names = [row.get("against_sales_order") for row in (doc.get("items") or [])]
 	if not any(so_names):
 		return
-	_apply_downstream(doc, *_comments_from_sales_orders(so_names))
+	_apply_downstream(doc, _comments_from_sales_orders(so_names))
 
 
 def propagate_to_pick_list(doc, method=None):
@@ -307,7 +358,7 @@ def propagate_to_pick_list(doc, method=None):
 	so_names = [row.get("sales_order") for row in (doc.get("locations") or [])]
 	if not any(so_names):
 		return
-	_apply_downstream(doc, *_comments_from_sales_orders(so_names))
+	_apply_downstream(doc, _comments_from_sales_orders(so_names))
 
 
 def propagate_to_packing_slip(doc, method=None):
@@ -321,4 +372,4 @@ def propagate_to_packing_slip(doc, method=None):
 	)
 	if row is None:
 		return
-	_apply_downstream(doc, row.get(COMMENT_FIELD) or "", int(row.get(HIGHLIGHT_FIELD) or 0))
+	_apply_downstream(doc, {COMMENT_FIELD: row.get(COMMENT_FIELD) or "", HIGHLIGHT_FIELD: int(row.get(HIGHLIGHT_FIELD) or 0)})

@@ -5,6 +5,7 @@
     The value is plain text (see ecommerce_integrations/customer_comment.py)
     and is HTML-escaped here; line breaks are kept via ``white-space: pre-line``.
     Highlighted comments (prefix such as "ABHOLUNG:") get a red frame.
+    A delivery hint (``ecommerce_delivery_hint``) follows in a dashed frame.
 
     Usage in your own Jinja Print Format:
         {%- from "ecommerce_integrations/templates/includes/customer_comment.html"
@@ -20,6 +21,13 @@
 <div class="ecommerce-customer-comment" style="margin: 0 0 15px 0; padding: 8px 12px; border: {{ '3px solid #c0392b' if _hl else '2px solid #333' }}; page-break-inside: avoid;">
   {%- if label %}<div style="font-size: 9pt; margin-bottom: 4px;">{{ label | e }}:</div>{% endif -%}
   <div style="font-size: {{ '16pt' if _hl else '13pt' }}; font-weight: bold; line-height: 1.35; white-space: pre-line;">{{ _comment | e }}</div>
+</div>
+{%- endif -%}
+{%- set _hint = (doc.get("ecommerce_delivery_hint") or "") | trim -%}
+{%- if _hint -%}
+<div class="ecommerce-delivery-hint" style="margin: 0 0 15px 0; padding: 8px 12px; border: 2px dashed #333; page-break-inside: avoid;">
+  <div style="font-size: 9pt; margin-bottom: 4px;">{{ _("Hinweis für die Zustellung") }}:</div>
+  <div style="font-size: 13pt; font-weight: bold; line-height: 1.35; white-space: pre-line;">{{ _hint | e }}</div>
 </div>
 {%- endif -%}
 {%- endmacro -%}
