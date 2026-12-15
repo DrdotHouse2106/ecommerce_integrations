@@ -125,13 +125,6 @@ def sync_order_by_id(
     Returns:
         ERPNext Sales Order name if created
     """
-    if not order_channel_allowed(order_data, setting):
-        frappe.logger("shopware6").info(
-            f"Skipping order {order_number} ({order_id}): sales channel "
-            f"{order_data.get('salesChannelId')} not marked for order import"
-        )
-        return None
-
     # Check if already synced
     existing = frappe.db.get_value("Sales Order", {"shopware_order_id": order_id}, "name")
     if existing:
@@ -150,6 +143,12 @@ def sync_order_by_id(
         merged = dict(order_data.get("customFields") or {})
         merged.update(webhook_custom_fields)
         order_data["customFields"] = merged
+    if not order_channel_allowed(order_data, frappe.get_cached_doc(SETTING_DOCTYPE)):
+        frappe.logger("shopware6").info(
+            f"Skipping order {order_data.get('orderNumber')} ({order_id}): sales channel "
+            f"{order_data.get('salesChannelId')} not marked for order import"
+        )
+        return None
     return create_sales_order(order_data)
 
 
