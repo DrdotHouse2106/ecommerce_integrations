@@ -231,6 +231,25 @@ class TestDocumentHooks(ShopwareTestCase):
 		self.assertEqual(dn.get(cc.COMMENT_FIELD), PICKUP_COMMENT)
 		self.assertEqual(dn.get(cc.HIGHLIGHT_FIELD), 1)
 
+	def test_delivery_note_carries_hint_and_optout(self):
+		dn = frappe.new_doc("Delivery Note")
+		dn.append("items", {"against_sales_order": "SO-00001"})
+		rows = [
+			frappe._dict(
+				{
+					"name": "SO-00001",
+					cc.COMMENT_FIELD: "",
+					cc.HIGHLIGHT_FIELD: 0,
+					cc.DELIVERY_HINT_FIELD: "Hinterhaus",
+					cc.CARRIER_OPTOUT_FIELD: 1,
+				}
+			)
+		]
+		with patch.object(cc.frappe, "get_all", return_value=rows):
+			cc.propagate_to_delivery_note(dn)
+		self.assertEqual(dn.get(cc.DELIVERY_HINT_FIELD), "Hinterhaus")
+		self.assertEqual(dn.get(cc.CARRIER_OPTOUT_FIELD), 1)
+
 	def test_delivery_note_without_order_untouched(self):
 		dn = frappe.new_doc("Delivery Note")
 		dn.append("items", {"item_code": "ITEM-001"})
