@@ -228,6 +228,7 @@ def on_delivery_note_submit(doc, method=None):
         action="ship" if float(per_delivered) >= 100 else "ship_partially",
         tracking_number=doc.lr_no or None,
         queue="short",
+        enqueue_after_commit=True,
         timeout=STATUS_SYNC_ENQUEUE_TIMEOUT,
     )
 
@@ -247,6 +248,7 @@ def on_delivery_note_submit(doc, method=None):
             sales_order_name=sales_order_name,
             shopware_order_id=shopware_order_id,
             queue="short",
+            enqueue_after_commit=True,
             timeout=INVOICE_CREATE_ENQUEUE_TIMEOUT,
         )
 
@@ -395,6 +397,7 @@ def on_delivery_note_cancel(doc, method=None):
         order_id=shopware_order_id,
         action="reopen",
         queue="short",
+        enqueue_after_commit=True,
         timeout=STATUS_SYNC_ENQUEUE_TIMEOUT,
     )
 
@@ -444,6 +447,7 @@ def on_sales_invoice_submit(doc, method=None):
         order_id=shopware_order_id,
         action="process",
         queue="short",
+        enqueue_after_commit=True,
         timeout=STATUS_SYNC_ENQUEUE_TIMEOUT,
     )
 
@@ -460,6 +464,7 @@ def on_sales_invoice_submit(doc, method=None):
             order_id=shopware_order_id,
             action="pay",
             queue="short",
+            enqueue_after_commit=True,
             timeout=STATUS_SYNC_ENQUEUE_TIMEOUT,
         )
 
@@ -487,6 +492,7 @@ def on_sales_order_cancel(doc, method=None):
         order_id=shopware_order_id,
         action="cancel",
         queue="short",
+        enqueue_after_commit=True,
         timeout=STATUS_SYNC_ENQUEUE_TIMEOUT,
     )
 
@@ -531,6 +537,7 @@ def on_payment_entry_submit(doc, method=None):
                     order_id=shopware_order_id,
                     action="pay",
                     queue="short",
+                    enqueue_after_commit=True,
                     timeout=STATUS_SYNC_ENQUEUE_TIMEOUT,
                 )
 
