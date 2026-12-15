@@ -26,6 +26,8 @@ Registered via `override_doctype_class` in hooks.py.
 import frappe
 from frappe.email.doctype.notification.notification import Notification
 
+from ecommerce_integrations.ecommerce_integrations.ecommerce_custom_fields import STOREFRONT_SHOPWARE
+
 from ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_channel_branding.ecommerce_channel_branding import (
 	get_branding,
 )
@@ -52,6 +54,24 @@ SUBJECT_FIELD_BY_NOTIFICATION = {
 }
 
 
+# Customer-facing notifications shipped as fixtures. Suppressed for Shopware
+# orders when Shopware sends its own mails, so customers get each mail once.
+CUSTOMER_NOTIFICATIONS = frozenset({
+	"Ecommerce Order Acknowledgment",
+	"Ecommerce Order Confirmation",
+	"Ecommerce Delivery Note",
+	"Ecommerce Sales Invoice",
+})
+
+
+def _sent_by_shopware(notification_name: str, doc) -> bool:
+	if notification_name not in CUSTOMER_NOTIFICATIONS or not hasattr(doc, "get"):
+		return False
+	if doc.get("ecommerce_source") != STOREFRONT_SHOPWARE:
+		return False
+	return bool(frappe.db.get_single_value("Shopware Setting", "shopware_sends_customer_emails"))
+
+
 def _resolve_channel_name(doc) -> str:
 	"""Branding name for sender routing, see ``resolve_branding_name``."""
 	from ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_channel_branding.ecommerce_channel_branding import (
@@ -63,6 +83,9 @@ def _resolve_channel_name(doc) -> str:
 
 class ChannelAwareNotification(Notification):
 	def send(self, doc):
+		if _sent_by_shopware(self.name, doc):
+			return
+
 		channel_name = _resolve_channel_name(doc)
 
 		if not channel_name:

@@ -68,6 +68,7 @@
   "column_break_order",
   "sync_delivery_note",
   "auto_create_invoice_on_shipment",
+  "shopware_sends_customer_emails",
   "sync_sales_invoice",
   "auto_send_invoice_email",
   "invoice_print_format",
@@ -664,6 +665,13 @@
   },
   {
    "default": "0",
+   "fieldname": "shopware_sends_customer_emails",
+   "fieldtype": "Check",
+   "label": "Kundenmails verschickt Shopware",
+   "description": "ERPNext schickt Kunden von Shopware-Bestellungen keine Mails (Auftragsbestätigung, Versand, Rechnung). Die automatische Rechnung wird als Dokument in die Shopware-Bestellung geladen, erst danach wird die Lieferung auf versandt gesetzt, damit die Versandmail von Shopware sie anhängen kann."
+  },
+  {
+   "default": "0",
    "fieldname": "sync_sales_invoice",
    "fieldtype": "Check",
    "label": "Rechnungen für bezahlte Bestellungen erstellen",
@@ -1140,7 +1148,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-18 00:00:00.000000",
+ "modified": "2026-12-15 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "shopware6",
  "name": "Shopware Setting",

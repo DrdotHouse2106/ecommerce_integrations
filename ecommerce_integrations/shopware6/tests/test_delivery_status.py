@@ -46,6 +46,23 @@ class TestDeliveryStatus(unittest.TestCase):
                 ss.on_delivery_note_submit(doc)
             self.assertEqual(enq.call_count, calls)
 
+    def test_ship_waits_for_invoice_when_shopware_sends_mails(self):
+        from ecommerce_integrations.shopware6 import status_sync as ss
+        doc = SimpleNamespace(name="DN-1", lr_no="A1", skip_auto_invoice=0,
+                              items=[SimpleNamespace(against_sales_order="SO-1")])
+        values = {"shopware_order_id": "ord-1", "per_delivered": 100}
+        setting = SimpleNamespace(auto_create_invoice_on_shipment=1, shopware_sends_customer_emails=1)
+        with patch.object(ss, "is_shopware_enabled", return_value=True), \
+             patch.object(ss.frappe.db, "get_value", side_effect=lambda dt, n, f: values.get(f)), \
+             patch.object(ss.frappe, "enqueue") as enq, \
+             patch.object(ss, "create_shopware_log"), \
+             patch.object(ss, "ORDER_ID_FIELD", "shopware_order_id"), \
+             patch.object(ss.frappe, "get_cached_doc", return_value=setting):
+            ss.on_delivery_note_submit(doc)
+        self.assertEqual(enq.call_count, 1)
+        self.assertEqual(enq.call_args.kwargs["ship"],
+                         {"order_id": "ord-1", "action": "ship", "tracking_number": "A1"})
+
     def test_tracking_codes_are_merged(self):
         from ecommerce_integrations.shopware6 import status_sync as ss
         client = MagicMock()

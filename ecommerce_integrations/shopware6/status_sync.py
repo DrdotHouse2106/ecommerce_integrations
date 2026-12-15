@@ -218,39 +218,98 @@ def on_delivery_note_submit(doc, method=None):
     if not shopware_order_id:
         return  # Not a Shopware order
 
-    # 1. Update Shopware delivery status (+ tracking number, if present).
     # The Sales Order's per_delivered is already updated by the Delivery
     # Note's own on_submit; anything below 100 % is a partial shipment.
     per_delivered = frappe.db.get_value("Sales Order", sales_order_name, "per_delivered") or 0
-    frappe.enqueue(
-        update_shopware_delivery_status,
-        order_id=shopware_order_id,
-        action="ship" if float(per_delivered) >= 100 else "ship_partially",
-        tracking_number=doc.lr_no or None,
-        queue="short",
-        enqueue_after_commit=True,
-        timeout=STATUS_SYNC_ENQUEUE_TIMEOUT,
-    )
+    ship = {
+        "order_id": shopware_order_id,
+        "action": "ship" if float(per_delivered) >= 100 else "ship_partially",
+        "tracking_number": doc.lr_no or None,
+    }
 
-    create_shopware_log(
-        status="Queued",
-        method="on_delivery_note_submit",
-        message=f"Delivery status update queued for Shopware order {shopware_order_id}"
-    )
-
-    # 2. Auto-create Sales Invoice from Delivery Note
-    # This is the legally correct approach: invoice after shipment (Versand)
+    # Auto-create Sales Invoice (invoice after shipment, Lieferdatum = Versanddatum).
     setting = frappe.get_cached_doc(SETTING_DOCTYPE)
-    if getattr(setting, "auto_create_invoice_on_shipment", True) and not getattr(doc, "skip_auto_invoice", 0):
+    auto_invoice = getattr(setting, "auto_create_invoice_on_shipment", True) and not getattr(
+        doc, "skip_auto_invoice", 0
+    )
+    # When Shopware sends the customer mails, the "shipped" transition waits
+    # for the invoice so Shopware's shipping mail can attach it.
+    ship_after_invoice = auto_invoice and getattr(setting, "shopware_sends_customer_emails", 0)
+
+    if not ship_after_invoice:
+        frappe.enqueue(
+            update_shopware_delivery_status,
+            **ship,
+            queue="short",
+            enqueue_after_commit=True,
+            timeout=STATUS_SYNC_ENQUEUE_TIMEOUT,
+        )
+        create_shopware_log(
+            status="Queued",
+            method="on_delivery_note_submit",
+            message=f"Delivery status update queued for Shopware order {shopware_order_id}"
+        )
+
+    if auto_invoice:
         frappe.enqueue(
             create_invoice_from_delivery_note,
             delivery_note_name=doc.name,
             sales_order_name=sales_order_name,
             shopware_order_id=shopware_order_id,
+            ship=ship if ship_after_invoice else None,
             queue="short",
             enqueue_after_commit=True,
             timeout=INVOICE_CREATE_ENQUEUE_TIMEOUT,
         )
+
+
+@temp_shopware_session
+def upload_invoice_document(client, order_id: str, invoice_name: str) -> bool:
+    """Attach the ERPNext invoice PDF to the Shopware order as a static
+    invoice document, so Shopware's own mails can send it. Skips when a
+    document with this number already exists (re-runs, retried jobs)."""
+    logger = get_logger("upload_invoice_document")
+    try:
+        docs = client.request_post("search/document", {
+            "filter": [
+                {"type": "equals", "field": "orderId", "value": order_id},
+                {"type": "equals", "field": "documentType.technicalName", "value": "invoice"},
+            ],
+        }).data or []
+        if any((d.get("config") or {}).get("documentNumber") == invoice_name for d in docs):
+            return True
+
+        setting = frappe.get_cached_doc(SETTING_DOCTYPE)
+        pdf = frappe.get_print(
+            "Sales Invoice", invoice_name,
+            print_format=getattr(setting, "invoice_print_format", None) or None,
+            as_pdf=True,
+        )
+        posting_date = frappe.db.get_value("Sales Invoice", invoice_name, "posting_date")
+        result = client.request_post("_action/order/document/invoice/create", [{
+            "orderId": order_id,
+            "type": "invoice",
+            "fileType": "pdf",
+            "static": True,
+            "config": {"documentNumber": invoice_name, "documentDate": str(posting_date)},
+        }])
+        document_id = (result.data or [{}])[0].get("documentId")
+        if not document_id:
+            raise ValueError(f"no documentId in response: {result.data}")
+        client.request_post(
+            f"_action/document/{document_id}/upload",
+            payload=pdf,
+            content_type="pdf",
+            additional_query_params={"fileName": invoice_name, "extension": "pdf"},
+        )
+        return True
+    except Exception as e:
+        logger.error(
+            f"Failed to upload invoice {invoice_name} to Shopware order {order_id}",
+            exception=e,
+            persist=True,
+        )
+        return False
 
 
 def add_tracking_codes(delivery_note: str, codes) -> bool:
@@ -283,6 +342,25 @@ def add_tracking_codes(delivery_note: str, codes) -> bool:
 
 
 def create_invoice_from_delivery_note(
+    delivery_note_name: str,
+    sales_order_name: str,
+    shopware_order_id: str,
+    ship: dict | None = None,
+) -> str | None:
+    """Create the invoice; with ``ship`` (Shopware sends the customer mails)
+    upload it to the Shopware order first, then mark the delivery shipped.
+    The transition runs even when the invoice failed, so the status is not lost."""
+    si_name = _create_invoice_from_delivery_note(
+        delivery_note_name, sales_order_name, shopware_order_id
+    )
+    if ship:
+        if si_name:
+            upload_invoice_document(order_id=shopware_order_id, invoice_name=si_name)
+        update_shopware_delivery_status(**ship)
+    return si_name
+
+
+def _create_invoice_from_delivery_note(
     delivery_note_name: str,
     sales_order_name: str,
     shopware_order_id: str
