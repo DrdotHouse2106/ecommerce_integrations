@@ -158,7 +158,7 @@ html, body { margin: 0; padding: 0; height: 100%; }
 <tr>
   <td>{{ item.item_code | e }}</td>
   <td><strong>{{ item.item_name | e }}</strong></td>
-  <td class="text-center">{{ "%.0f"|format(item.qty) }} {{ _(item.uom) }}</td>
+  <td class="text-center">{{ ("%g"|format(item.qty))|replace(".", ",") }} {{ _(item.uom) }}</td>
   <td class="text-right">{{ frappe.format_value(display_rate, {"fieldtype": "Currency", "options": doc.currency}) }}</td>
   <td class="text-right">{% if is_tax_exempt %}0%{% else %}{{ "%.0f"|format(tax_rate) }}%{% endif %}</td>
   <td class="text-right"><strong>{{ frappe.format_value(display_amount, {"fieldtype": "Currency", "options": doc.currency}) }}</strong></td>
