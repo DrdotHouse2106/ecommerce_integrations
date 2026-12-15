@@ -418,6 +418,11 @@ def sync_customer_by_id(
         return None
 
     customer_data = customers[0]
+    from ecommerce_integrations.shopware6.order.order_sync import order_channel_allowed
+
+    if not order_channel_allowed(customer_data, frappe.get_cached_doc(SETTING_DOCTYPE)):
+        logger.info(f"Skipping customer {customer_id}: sales channel not marked for order import")
+        return None
     if not customer_data.get("email"):
         logger.warning(
             f"Customer {customer_id} has no email address - will use fallback naming"
