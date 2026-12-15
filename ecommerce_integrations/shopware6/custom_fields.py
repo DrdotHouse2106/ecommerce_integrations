@@ -316,6 +316,14 @@ CUSTOM_FIELDS = {
             "description": "Payment status from Shopware (Paid, Unpaid, etc.)",
         },
         {
+            "fieldname": "shopware_shipping_method",
+            "label": "Versandart (Shop)",
+            "fieldtype": "Data",
+            "insert_after": "shopware_payment_status",
+            "read_only": 1,
+            "translatable": 0,
+        },
+        {
             "fieldname": "shopware_erpnext_mode_of_payment",
             "label": "Mode of Payment (Mapped)",
             "fieldtype": "Link",
@@ -405,6 +413,14 @@ CUSTOM_FIELDS = {
             "insert_after": "shopware_delivery_id",
             "allow_on_submit": 0,
             "description": "Keine automatische Rechnung beim Buchen (z. B. Ersatzlieferung, Muster).",
+        },
+        {
+            "fieldname": "shopware_shipping_method",
+            "label": "Versandart (Shop)",
+            "fieldtype": "Data",
+            "insert_after": "skip_auto_invoice",
+            "read_only": 1,
+            "translatable": 0,
         },
     ],
     "Sales Invoice": [

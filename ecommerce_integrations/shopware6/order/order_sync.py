@@ -49,6 +49,7 @@ from ecommerce_integrations.shopware6.utils import (
     get_logger,
     update_shopware_log,
 )
+from ecommerce_integrations.shopware6.order.delivery_handler import get_shipping_method_name
 from ecommerce_integrations.utils.shipping_sender import resolve_channel_versandabsender
 
 
@@ -416,6 +417,9 @@ def create_sales_order(order_data: dict[str, Any]) -> str:
     # Set before the checkout-field mappings so an explicit mapping onto the
     # same field still wins.
     set_customer_comment(so, extract_customer_comment(order_data))
+    deliveries = order_data.get("deliveries") or []
+    if deliveries and so.meta.has_field("shopware_shipping_method"):
+        so.shopware_shipping_method = get_shipping_method_name(deliveries[0])
 
     # Process all configured checkout custom fields from Shopware Settings
     process_checkout_fields(so, setting, order_data, customer)
@@ -830,6 +834,16 @@ def refresh_customer_comment(sales_order_name: str, order_id: str, payload: dict
         return False
 
 
+def _hold_cancelled_order(sales_order: str) -> None:
+    """Put the Sales Order on hold when the shop order is cancelled (e.g. via the
+    customer's withdrawal button) so nobody ships or bills it. Cancelling is left
+    to a human: goods may already be packed or partly delivered."""
+    so = frappe.get_doc("Sales Order", sales_order)
+    if so.docstatus == 1 and so.status not in ("On Hold", "Closed", "Completed"):
+        so.update_status("On Hold")
+    so.add_comment("Comment", _("Bestellung wurde im Shop storniert. Nicht versenden, Auftrag prüfen und stornieren."))
+
+
 def update_order_status(payload: dict[str, Any], request_id: str | None = None):
     """
     Handle order state change from Shopware webhook.
@@ -866,6 +880,8 @@ def update_order_status(payload: dict[str, Any], request_id: str | None = None):
 
                 # For payment state change webhook
                 data = payload.get("data", {})
+                if (data.get("state") or new_state) == "cancelled":
+                    _hold_cancelled_order(sales_order)
                 payment_state = data.get("paymentState", "") or new_state
 
                 # Map to ERPNext payment status
