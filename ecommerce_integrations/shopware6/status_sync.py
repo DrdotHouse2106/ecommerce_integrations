@@ -335,7 +335,11 @@ def create_invoice_from_delivery_note(
             si.naming_series = setting.sales_invoice_series
 
         # Copy mode_of_payment from Sales Order
-        so_mode_of_payment = frappe.db.get_value("Sales Order", sales_order_name, "mode_of_payment")
+        so_mode_of_payment = (
+            frappe.db.get_value("Sales Order", sales_order_name, "mode_of_payment")
+            if frappe.get_meta("Sales Order").has_field("mode_of_payment")
+            else None
+        )
         if so_mode_of_payment:
             si.mode_of_payment = so_mode_of_payment
 

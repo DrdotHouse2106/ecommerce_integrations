@@ -3,7 +3,7 @@
   "attach_files": "",
   "attach_print": 1,
   "channel": "Email",
-  "condition": "",
+  "condition": "doc.get('ecommerce_source')",
   "condition_type": "Python",
   "date_changed": null,
   "datetime_changed": null,
@@ -17,7 +17,7 @@
   "filters": null,
   "from_attach_field": null,
   "is_standard": 0,
-  "message": "{%- set _et = frappe.get_doc(\"Email Template\", \"Versandbenachrichtigung\") -%}\n{{ frappe.render_template(_et.response_html, dict(doc=doc, frappe=frappe)) }}",
+  "message": "{%- from \"ecommerce_integrations/templates/includes/email_branding.html\" import render_email with context -%}\n{%- set brand = get_branding_for_doc(doc) -%}\n{{ render_email(doc, brand, \"shipping\") }}",
   "message_type": "HTML",
   "method": null,
   "minutes_offset": 0,
@@ -41,7 +41,7 @@
   "sender_email": null,
   "set_property_after_alert": null,
   "slack_webhook_url": null,
-  "subject": "{{ _(\"Draft: Shipment\") }} {{doc.name}} - {{doc.customer_name}}",
+  "subject": "{{ _(\"Your order has shipped\") }} {{ doc.name }} - {{ doc.ecommerce_sales_channel_name or \"\" }}",
   "value_changed": null
  },
  {

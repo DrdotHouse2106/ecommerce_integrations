@@ -63,7 +63,11 @@ def create_sales_invoice(
         si.shopware_transaction_id = transaction_data.get("id")
 
         # Copy mode_of_payment from Sales Order to Invoice
-        so_mode_of_payment = frappe.db.get_value("Sales Order", sales_order, "mode_of_payment")
+        so_mode_of_payment = (
+            frappe.db.get_value("Sales Order", sales_order, "mode_of_payment")
+            if frappe.get_meta("Sales Order").has_field("mode_of_payment")
+            else None
+        )
         if so_mode_of_payment:
             si.mode_of_payment = so_mode_of_payment
 
