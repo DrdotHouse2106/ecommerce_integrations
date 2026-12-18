@@ -176,7 +176,7 @@
   "sender_email": null,
   "set_property_after_alert": null,
   "slack_webhook_url": null,
-  "subject": "{% if get_shipment_info(doc).delivery_note %}{{ _(\"Your order has shipped\") }} – {{ _(\"Invoice\") }}{% else %}{{ _(\"Your invoice\") }}{% endif %} {{ doc.name }} - {{ doc.ecommerce_sales_channel_name or \"\" }}",
+  "subject": "{{ _(\"Your order has shipped\") ~ \" – \" if get_shipment_info(doc).delivery_note else \"\" }}{{ _(\"Invoice\") }} {{ doc.name }} - {{ doc.ecommerce_sales_channel_name or \"\" }}",
   "value_changed": null
  }
 ]

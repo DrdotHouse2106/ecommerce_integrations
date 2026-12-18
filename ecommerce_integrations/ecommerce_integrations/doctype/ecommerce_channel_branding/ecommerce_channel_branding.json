@@ -321,7 +321,7 @@
    "label": "Confirmation Email Body"
   },
   {
-   "default": "{% if get_shipment_info(doc).delivery_note %}{{ _(\"Your order has shipped\") }} – {{ _(\"Invoice\") }}{% else %}{{ _(\"Your invoice\") }}{% endif %} {{ doc.name }}",
+   "default": "{{ _(\"Your order has shipped\") ~ \" – \" if get_shipment_info(doc).delivery_note else \"\" }}{{ _(\"Invoice\") }} {{ doc.name }}",
    "description": "Subject line of the invoice email. Jinja supported — wrap fixed text in {{ _(\"...\") }} to translate via the channel language. Placeholders: {{ doc.name }} for the invoice number.",
    "fieldname": "email_invoice_subject",
    "fieldtype": "Data",

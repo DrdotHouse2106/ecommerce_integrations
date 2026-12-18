@@ -53,7 +53,7 @@ DEFAULTS = {
 	"email_confirmation_subject": '{{ _("Order Confirmation") }} {{ doc.name }}',
 	"email_confirmation_greeting": "{{ auto_greeting }},",
 	"email_confirmation_body": '<p>{{ _("we hereby confirm your order as binding. Please find the details in the attached order confirmation.") }}</p>',
-	"email_invoice_subject": '{% if get_shipment_info(doc).delivery_note %}{{ _("Your order has shipped") }} – {{ _("Invoice") }}{% else %}{{ _("Your invoice") }}{% endif %} {{ doc.name }}',
+	"email_invoice_subject": '{{ _("Your order has shipped") ~ " – " if get_shipment_info(doc).delivery_note else "" }}{{ _("Invoice") }} {{ doc.name }}',
 	"email_invoice_greeting": "{{ auto_greeting }},",
 	"email_invoice_body": '<p>{{ _("please find your invoice attached as a PDF. If enabled, an electronic invoice (XRechnung/ZUGFeRD) is included both as a separate XML file and embedded into the PDF.") }}</p><p>{{ _("Please find the payment details on the invoice.") }}</p>',
 	"email_shipment_title": "Your order has shipped",
