@@ -41,7 +41,7 @@
 @page { size: A4; margin: 0; }
 @media print { html, body { margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 html, body { margin: 0; padding: 0; height: 100%; }
-.print-format-container { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1A1A1A; font-size: 9pt; line-height: 1.5; padding: 8mm 15mm 36mm 15mm; box-sizing: border-box; min-height: 100%; }
+.print-format-container { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1A1A1A; font-size: 9pt; line-height: 1.5; padding: 8mm 15mm 10mm 15mm; box-sizing: border-box; min-height: 100%; }
 .document-header { display: table; width: 100%; border-bottom: 3px solid {{ brand.primary_color }}; margin-bottom: 20px; padding-bottom: 12px; }
 .header-left, .header-right { display: table-cell; vertical-align: middle; }
 .header-left { width: 35%; }
@@ -314,7 +314,7 @@ html, body { margin: 0; padding: 0; height: 100%; }
 
 </div>
 
-{{ footer or "" }}
+<div id="footer-html" style="padding-bottom:8mm">{{ footer or "" }}</div>
 {%- endmacro -%}
 
 
@@ -418,5 +418,5 @@ html, body { margin: 0; padding: 0; height: 100%; }
 
 </div>
 
-{{ footer or "" }}
+<div id="footer-html" style="padding-bottom:8mm">{{ footer or "" }}</div>
 {%- endmacro -%}
