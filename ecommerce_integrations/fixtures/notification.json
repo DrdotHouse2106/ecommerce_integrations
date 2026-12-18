@@ -156,7 +156,7 @@
   "message_type": "HTML",
   "method": null,
   "minutes_offset": 0,
-  "modified": "2026-12-18 12:00:00.000000",
+  "modified": "2026-12-18 23:00:00.000000",
   "module": "ecommerce_integrations",
   "name": "Ecommerce Sales Invoice",
   "print_format": "Rechnung",
@@ -176,7 +176,7 @@
   "sender_email": null,
   "set_property_after_alert": null,
   "slack_webhook_url": null,
-  "subject": "{{ _(\"Your order has shipped\") ~ \" – \" if get_shipment_info(doc).delivery_note else \"\" }}{{ _(\"Invoice\") }} {{ doc.name }} - {{ doc.ecommerce_sales_channel_name or \"\" }}",
+  "subject": "{{ _(\"Your order has shipped\") ~ \" – \" if get_shipment_info(doc).delivery_note else \"\" }}{{ _(\"Invoice\") }} {{ doc.name }}",
   "value_changed": null
  }
 ]
