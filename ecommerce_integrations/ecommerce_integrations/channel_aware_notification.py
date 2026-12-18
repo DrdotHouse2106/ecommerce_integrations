@@ -54,22 +54,32 @@ SUBJECT_FIELD_BY_NOTIFICATION = {
 }
 
 
-# Customer-facing notifications shipped as fixtures. Suppressed for Shopware
-# orders when Shopware sends its own mails, so customers get each mail once.
+# Customer-facing notifications shipped as fixtures.
 CUSTOMER_NOTIFICATIONS = frozenset({
 	"Ecommerce Order Acknowledgment",
 	"Ecommerce Order Confirmation",
 	"Ecommerce Delivery Note",
 	"Ecommerce Sales Invoice",
 })
+ORDER_NOTIFICATIONS = frozenset({"Ecommerce Order Acknowledgment", "Ecommerce Order Confirmation"})
 
 
-def _sent_by_shopware(notification_name: str, doc) -> bool:
+def _skip(notification_name: str, doc, brand: dict) -> bool:
+	"""Keep customers at one mail per step: Shopware may confirm the order
+	itself, and a shipment that gets an automatic invoice is announced by the
+	invoice mail ("shipped, invoice attached") instead of a separate one."""
 	if notification_name not in CUSTOMER_NOTIFICATIONS or not hasattr(doc, "get"):
 		return False
+	if brand.get("suppress_customer_emails"):
+		return True
 	if doc.get("ecommerce_source") != STOREFRONT_SHOPWARE:
 		return False
-	return bool(frappe.db.get_single_value("Shopware Setting", "shopware_sends_customer_emails"))
+	setting = lambda f: frappe.db.get_single_value("Shopware Setting", f)
+	if notification_name in ORDER_NOTIFICATIONS:
+		return bool(setting("shopware_sends_order_confirmation"))
+	if notification_name == "Ecommerce Delivery Note":
+		return bool(setting("auto_create_invoice_on_shipment")) and not doc.get("skip_auto_invoice")
+	return False
 
 
 def _resolve_channel_name(doc) -> str:
@@ -83,15 +93,14 @@ def _resolve_channel_name(doc) -> str:
 
 class ChannelAwareNotification(Notification):
 	def send(self, doc):
-		if _sent_by_shopware(self.name, doc):
-			return
-
 		channel_name = _resolve_channel_name(doc)
+		brand = get_branding(channel_name)
+		if _skip(self.name, doc, brand):
+			return
 
 		if not channel_name:
 			return super().send(doc)
 
-		brand = get_branding(channel_name)
 		email_account = _resolve_email_account(brand, doc.doctype)
 		sender_name = brand.get("sender_name") or ""
 		bcc_email = brand.get("bcc_email") or ""

@@ -6,9 +6,9 @@ from frappe.model.document import Document
 
 BRANDING_FIELDS = [
 	"display_name", "shop_url", "support_email", "bank_account_holder",
-	"primary_color", "dark_color", "logo", "logo_data_uri",
+	"primary_color", "dark_color", "accent_text_color", "logo", "logo_data_uri",
 	"outgoing_email_account", "outgoing_email_account_invoice",
-	"sender_name", "language", "reply_to_email", "bcc_email",
+	"sender_name", "language", "reply_to_email", "bcc_email", "suppress_customer_emails",
 	"enable_einvoice",
 	"order_ack_title", "order_ack_intro",
 	"order_confirmation_title", "order_confirmation_intro",
@@ -26,6 +26,7 @@ DEFAULTS = {
 	"support_email": "",
 	"primary_color": "#333333",
 	"dark_color": "#000000",
+	"accent_text_color": "#FFFFFF",
 	"logo": "",
 	"logo_data_uri": "",
 	"outgoing_email_account": "",
@@ -52,7 +53,7 @@ DEFAULTS = {
 	"email_confirmation_subject": '{{ _("Order Confirmation") }} {{ doc.name }}',
 	"email_confirmation_greeting": "{{ auto_greeting }},",
 	"email_confirmation_body": '<p>{{ _("we hereby confirm your order as binding. Please find the details in the attached order confirmation.") }}</p>',
-	"email_invoice_subject": '{{ _("Your invoice") }} {{ doc.name }}',
+	"email_invoice_subject": '{% if get_shipment_info(doc).delivery_note %}{{ _("Your order has shipped") }} – {{ _("Invoice") }}{% else %}{{ _("Your invoice") }}{% endif %} {{ doc.name }}',
 	"email_invoice_greeting": "{{ auto_greeting }},",
 	"email_invoice_body": '<p>{{ _("please find your invoice attached as a PDF. If enabled, an electronic invoice (XRechnung/ZUGFeRD) is included both as a separate XML file and embedded into the PDF.") }}</p><p>{{ _("Please find the payment details on the invoice.") }}</p>',
 	"email_shipment_title": "Your order has shipped",
@@ -93,6 +94,9 @@ def get_branding(channel_name: str = "") -> dict:
 					result[k] = v
 			# Logo preference: data URI > uploaded file
 			result["logo"] = values.get("logo_data_uri") or values.get("logo") or ""
+			# Mail clients block data URIs and can't resolve site-relative paths.
+			file_logo = values.get("logo") or ""
+			result["email_logo"] = frappe.utils.get_url(file_logo) if file_logo.startswith("/") else file_logo
 			# Dark color falls back to primary
 			if not result["dark_color"] or result["dark_color"] == "#000000":
 				result["dark_color"] = result["primary_color"]
@@ -131,6 +135,34 @@ def resolve_branding_name(doc) -> str:
 def get_branding_for_doc(doc) -> dict:
 	"""Resolve branding from a Sales Order / Delivery Note / Sales Invoice."""
 	return get_branding(resolve_branding_name(doc))
+
+
+TRACKING_URL_FIELDS = ("custom_tracking_url", "vi_tracking_url")
+TRACKING_NO_FIELDS = ("custom_tracking_no", "lr_no")
+
+
+def get_shipment_info(doc) -> dict:
+	"""Delivery Note and tracking for a Delivery Note or a Sales Invoice made from one.
+
+	An empty ``delivery_note`` means the document was not shipped yet, so the
+	invoice mail stays a plain invoice mail.
+	"""
+	info = {"delivery_note": "", "tracking_no": "", "tracking_url": ""}
+	if not doc:
+		return info
+	if doc.doctype == "Delivery Note":
+		info["delivery_note"] = doc.name
+	else:
+		info["delivery_note"] = next((r.get("delivery_note") for r in doc.get("items") or [] if r.get("delivery_note")), "")
+	if not info["delivery_note"]:
+		return info
+	meta = frappe.get_meta("Delivery Note")
+	fields = [f for f in TRACKING_URL_FIELDS + TRACKING_NO_FIELDS if meta.has_field(f)]
+	values = (frappe.db.get_value("Delivery Note", info["delivery_note"], fields, as_dict=True) or {}) if fields else {}
+	url = next((values.get(f) for f in TRACKING_URL_FIELDS if values.get(f)), "") or ""
+	info["tracking_url"] = url if url.lower().startswith(("https://", "http://")) else ""
+	info["tracking_no"] = next((values.get(f) for f in TRACKING_NO_FIELDS if values.get(f)), "") or ""
+	return info
 
 
 @frappe.whitelist()

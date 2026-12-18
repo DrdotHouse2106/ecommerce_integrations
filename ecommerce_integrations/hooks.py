@@ -147,6 +147,7 @@ jinja = {
 		"ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_channel_branding.ecommerce_channel_branding.render_branding_text",
 		"ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_channel_branding.ecommerce_channel_branding.get_invoice_payment_context",
 		"ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_channel_branding.ecommerce_channel_branding.get_default_bank_info",
+		"ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_channel_branding.ecommerce_channel_branding.get_shipment_info",
 	]
 }
 

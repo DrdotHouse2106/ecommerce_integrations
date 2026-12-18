@@ -16,6 +16,7 @@
   "primary_color",
   "column_break_2",
   "dark_color",
+  "accent_text_color",
   "section_break_logo",
   "logo",
   "logo_data_uri",
@@ -27,6 +28,7 @@
   "column_break_email",
   "reply_to_email",
   "bcc_email",
+  "suppress_customer_emails",
   "section_break_einvoice",
   "enable_einvoice",
   "section_break_texts_order",
@@ -115,6 +117,13 @@
    "label": "Dark Color"
   },
   {
+   "default": "#FFFFFF",
+   "description": "Text colour on buttons in the accent colour (e.g. dark text on a light accent).",
+   "fieldname": "accent_text_color",
+   "fieldtype": "Color",
+   "label": "Accent Text Color"
+  },
+  {
    "fieldname": "section_break_logo",
    "fieldtype": "Section Break",
    "label": "Logo"
@@ -180,6 +189,13 @@
    "fieldtype": "Data",
    "label": "BCC Email",
    "options": "Email"
+  },
+  {
+   "default": "0",
+   "description": "Send no customer mails (order, shipping, invoice) for this channel, e.g. marketplaces that mail customers themselves.",
+   "fieldname": "suppress_customer_emails",
+   "fieldtype": "Check",
+   "label": "No Customer Emails"
   },
   {
    "collapsible": 1,
@@ -305,7 +321,7 @@
    "label": "Confirmation Email Body"
   },
   {
-   "default": "{{ _(\"Your invoice\") }} {{ doc.name }}",
+   "default": "{% if get_shipment_info(doc).delivery_note %}{{ _(\"Your order has shipped\") }} – {{ _(\"Invoice\") }}{% else %}{{ _(\"Your invoice\") }}{% endif %} {{ doc.name }}",
    "description": "Subject line of the invoice email. Jinja supported — wrap fixed text in {{ _(\"...\") }} to translate via the channel language. Placeholders: {{ doc.name }} for the invoice number.",
    "fieldname": "email_invoice_subject",
    "fieldtype": "Data",
@@ -389,7 +405,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-13 16:00:00.000000",
+ "modified": "2026-12-18 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "ecommerce_integrations",
  "name": "Ecommerce Channel Branding",

@@ -9,10 +9,16 @@
 {#-- Render a full branded email for an order event.
      kind: "acknowledgment" (received) or "confirmation" (approved) --#}
 {%- macro render_email(doc, brand, kind) -%}
+{% set ship = get_shipment_info(doc) %}
 {% if kind == "confirmation" %}
   {% set title = _(brand.order_confirmation_title) %}
   {% set greeting = brand.email_confirmation_greeting %}
   {% set body = brand.email_confirmation_body %}
+{% elif kind == "invoice" and ship.delivery_note %}
+  {#-- Invoice made from a shipment: one mail for "shipped" + invoice --#}
+  {% set title = _(brand.email_shipment_title or "Your order has shipped") %}
+  {% set greeting = brand.email_shipment_greeting %}
+  {% set body = (brand.email_shipment_body or "") ~ (brand.email_invoice_body or "") %}
 {% elif kind == "invoice" %}
   {% set title = _("Invoice") %}
   {% set greeting = brand.email_invoice_greeting %}
@@ -26,157 +32,135 @@
   {% set greeting = brand.email_acknowledgment_greeting %}
   {% set body = brand.email_acknowledgment_body %}
 {% endif %}
+{% set ac = brand.primary_color or "#333333" %}{% set act = brand.accent_text_color or "#FFFFFF" %}
+{% set ink = "#1F2328" %}{% set mut = "#5B6168" %}{% set soft = "#F4F5F6" %}{% set line = "#E3E6E8" %}
+{% set font = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" %}
+{% set cur = {"fieldtype": "Currency", "options": doc.currency} %}
+{% set shop_link = (brand.shop_url if brand.shop_url.startswith("http") else "https://" ~ brand.shop_url) if brand.shop_url else "" %}
 <!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{{ title }}</title>
+<style>@media only screen and (max-width:480px){.nm-pad{padding-left:18px!important;padding-right:18px!important}.nm-outer{padding:12px 6px!important}.nm-col{display:block!important;width:100%!important;padding:0 0 12px 0!important}}</style>
 </head>
-<body style="margin:0;padding:0;background-color:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#1A1A1A;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#f5f5f5;">
-<tr><td align="center" style="padding:20px 10px;">
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="background-color:#ffffff;max-width:600px;">
+<body style="margin:0;padding:0;background:{{ soft }};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{ soft }}" style="background:{{ soft }};">
+<tr><td align="center" class="nm-outer" style="padding:28px 12px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
 
-    {#-- Header --#}
-    <tr><td style="padding:24px 32px;border-bottom:3px solid {{ brand.primary_color }};">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
-        <tr>
-          <td style="vertical-align:middle;">
-            {% if brand.logo %}<img src="{{ brand.logo }}" alt="{{ brand.display_name }}" style="max-height:40px;display:block;">{% else %}<strong style="font-size:16pt;color:{{ brand.primary_color }};">{{ brand.display_name }}</strong>{% endif %}
-          </td>
-          <td style="vertical-align:middle;text-align:right;font-size:9pt;color:#666;">
-            {% if brand.shop_url %}<div>{{ brand.shop_url }}</div>{% endif %}
-            {% if brand.support_email %}<div>{{ brand.support_email }}</div>{% endif %}
-          </td>
-        </tr>
-      </table>
-    </td></tr>
+{#-- Header: logo on white with the accent bar on top --#}
+<tr><td bgcolor="#FFFFFF" class="nm-pad" style="background:#FFFFFF;border-top:5px solid {{ ac }};border-radius:10px 10px 0 0;padding:26px 32px 18px;">
+  {% if brand.email_logo %}<a href="{{ shop_link }}" style="text-decoration:none;"><img src="{{ brand.email_logo }}" alt="{{ brand.display_name | e }}" style="display:block;border:0;max-width:220px;max-height:64px;height:auto;"></a>
+  {% else %}<strong style="font-family:{{ font }};font-size:20px;color:{{ ink }};">{{ brand.display_name | e }}</strong>{% endif %}
+</td></tr>
 
-    {#-- Body --#}
-    <tr><td style="padding:32px;">
-      <h1 style="color:{{ brand.primary_color }};margin:0 0 20px 0;font-size:20pt;font-weight:700;">{{ title }}</h1>
-      <p style="margin:0 0 16px 0;font-size:10pt;line-height:1.6;">{{ render_branding_text(greeting, doc) }}</p>
+{#-- Body --#}
+<tr><td bgcolor="#FFFFFF" class="nm-pad" style="background:#FFFFFF;padding:8px 32px 32px;font-family:{{ font }};color:{{ ink }};">
+  <h1 style="margin:0 0 18px;font-family:{{ font }};font-size:22px;line-height:1.3;font-weight:700;color:{{ ink }};">{{ title }}</h1>
+  <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">{{ render_branding_text(greeting, doc) }}</p>
+  {% if body %}<div style="font-size:15px;line-height:1.6;">{{ render_branding_text(body, doc) | safe }}</div>{% endif %}
 
-      {#-- Shipping: tracking call-to-action (only when a tracking link/number is set) --#}
-      {% if (kind == "shipping" or kind == "delivery") and (doc.get("custom_tracking_url") or doc.get("custom_tracking_no")) %}
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:8px 0 20px 0;background-color:#f8f9fa;border:1px solid #e5e7eb;">
-        <tr><td style="padding:16px 20px;text-align:center;">
-          {% set _track_url = (doc.get("custom_tracking_url") or "") | trim %}
-          {% if _track_url and _track_url.lower().startswith(('https://', 'http://')) %}
-            <a href="{{ _track_url | e }}" style="display:inline-block;padding:10px 22px;background-color:{{ brand.primary_color }};color:#ffffff;text-decoration:none;font-size:10pt;font-weight:700;border-radius:4px;">{{ _("Track your shipment") }}</a>
-          {% endif %}
-          {% if doc.get("custom_tracking_no") %}
-            <div style="margin-top:10px;font-size:9pt;color:#555;">{{ _("Tracking number") }}: <strong>{{ doc.custom_tracking_no | e }}</strong></div>
-          {% endif %}
-        </td></tr>
-      </table>
-      {% endif %}
+  {#-- Status box: tracking for shipments, else the document number --#}
+  {% set shipped = kind in ("shipping", "delivery") or ship.delivery_note %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0;">
+  <tr><td style="background:{{ soft }};border-left:4px solid {{ ac }};border-radius:6px;padding:16px 18px;font-family:{{ font }};">
+    {% if shipped and ship.tracking_no %}
+      <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:{{ mut }};margin-bottom:4px;">{{ _("Tracking number") }}</div>
+      <div style="font-size:19px;font-weight:700;color:{{ ink }};">{{ ship.tracking_no | e }}</div>
+    {% else %}
+      <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:{{ mut }};margin-bottom:4px;">{{ _("Invoice Number") if doc.doctype == "Sales Invoice" else (_("Delivery Note") if doc.doctype == "Delivery Note" else _("Order Number")) }}</div>
+      <div style="font-size:19px;font-weight:700;color:{{ ink }};">{{ doc.name | e }}</div>
+    {% endif %}
+  </td></tr></table>
+  {% if shipped and ship.tracking_url %}
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px;"><tr><td bgcolor="{{ ac }}" style="border-radius:8px;">
+    <a href="{{ ship.tracking_url | e }}" style="display:inline-block;padding:13px 24px;font-family:{{ font }};font-size:15px;font-weight:700;color:{{ act }};text-decoration:none;border-radius:8px;">{{ _("Track your shipment") }}</a>
+  </td></tr></table>
+  {% endif %}
 
-      {% if body %}
-        <div style="font-size:10pt;line-height:1.6;">{{ render_branding_text(body, doc) | safe }}</div>
-      {% endif %}
-
-      {#-- Order summary table --#}
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:24px 0;border:1px solid #e5e7eb;">
-        <tr style="background-color:#f8f9fa;">
-          <td colspan="2" style="padding:12px 16px;font-weight:700;font-size:10pt;color:{{ brand.primary_color }};border-bottom:1px solid #e5e7eb;">{{ _("Order Details") }}</td>
-        </tr>
-        <tr><td style="padding:8px 16px;font-size:9pt;color:#555;width:40%;">{{ _("Delivery Note") if doc.doctype == "Delivery Note" else _("Order Number") }}:</td><td style="padding:8px 16px;font-size:9pt;"><strong>{{ doc.name | e }}</strong></td></tr>
-        <tr><td style="padding:8px 16px;font-size:9pt;color:#555;">{{ _("Date") }}:</td><td style="padding:8px 16px;font-size:9pt;">{{ frappe.utils.formatdate(doc.get("transaction_date") or doc.get("posting_date"), "long") }}</td></tr>
-        {% if doc.po_no %}<tr><td style="padding:8px 16px;font-size:9pt;color:#555;">{{ _("Your Order No.") }}:</td><td style="padding:8px 16px;font-size:9pt;">{{ doc.po_no | e }}</td></tr>{% endif %}
-      </table>
-
-      {#-- Detect once whether tax actually applies to this doc. We gate on
-           ERPNext's own ``total_taxes_and_charges`` so 0% / reverse-charge /
-           tax-exempt orders (which still ship a Sales Taxes table with
-           tax_amount=0) show no breakdown and no disclaimer — matches what
-           ERPNext renders in its own print formats. --#}
-      {%- set tax_ns = namespace(inclusive=False, applies=False) -%}
-      {%- if (doc.total_taxes_and_charges or 0) > 0 -%}
-        {%- set tax_ns.applies = True -%}
-        {%- for tx in (doc.taxes or []) -%}{%- if tx.included_in_print_rate -%}{%- set tax_ns.inclusive = True -%}{%- endif -%}{%- endfor -%}
-      {%- endif -%}
-
-      {#-- Ordered items --#}
-      {% if doc.items %}
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:24px 0 4px 0;border:1px solid #e5e7eb;border-collapse:collapse;">
-        <tr style="background-color:{{ brand.primary_color }};color:#ffffff;">
-          <th style="padding:10px 12px;text-align:left;font-size:9pt;font-weight:700;">{{ _("Item") }}</th>
-          <th style="padding:10px 12px;text-align:center;font-size:9pt;font-weight:700;width:60px;">{{ _("Qty") }}</th>
-          <th style="padding:10px 12px;text-align:right;font-size:9pt;font-weight:700;width:90px;">{{ _("Unit Price") }}</th>
-          <th style="padding:10px 12px;text-align:right;font-size:9pt;font-weight:700;width:90px;">{{ _("Total") }}</th>
-        </tr>
-        {% for item in doc.items %}
-        <tr style="{% if loop.index0 % 2 == 1 %}background-color:#fafafa;{% endif %}">
-          <td style="padding:8px 12px;font-size:9pt;border-top:1px solid #eee;">
-            <strong>{{ item.item_name | e }}</strong>
-            {% if item.item_code %}<br><span style="color:#888;font-size:8pt;">{{ item.item_code | e }}</span>{% endif %}
-          </td>
-          <td style="padding:8px 12px;font-size:9pt;text-align:center;border-top:1px solid #eee;">{{ ("%g"|format(item.qty))|replace(".", ",") }}</td>
-          <td style="padding:8px 12px;font-size:9pt;text-align:right;border-top:1px solid #eee;">{{ frappe.format_value(item.rate, {"fieldtype": "Currency", "options": doc.currency}) }}</td>
-          <td style="padding:8px 12px;font-size:9pt;text-align:right;border-top:1px solid #eee;"><strong>{{ frappe.format_value(item.amount, {"fieldtype": "Currency", "options": doc.currency}) }}</strong></td>
-        </tr>
-        {% endfor %}
-        {% if tax_ns.applies %}
-          <tr>
-            <td colspan="3" style="padding:8px 12px;text-align:right;font-size:9pt;color:#555;border-top:1px solid #eee;">{{ _("Net Total") }}:</td>
-            <td style="padding:8px 12px;text-align:right;font-size:9pt;border-top:1px solid #eee;">{{ doc.get_formatted("net_total") }}</td>
-          </tr>
-          {% for tx in doc.taxes %}
-          {% if tx.tax_amount %}
-          <tr>
-            <td colspan="3" style="padding:8px 12px;text-align:right;font-size:9pt;color:#555;">{{ tx.description }}:</td>
-            <td style="padding:8px 12px;text-align:right;font-size:9pt;">{{ frappe.format_value(tx.tax_amount, {"fieldtype": "Currency", "options": doc.currency}) }}</td>
-          </tr>
-          {% endif %}
-          {% endfor %}
-        {% endif %}
-        <tr style="background-color:#f8f9fa;">
-          <td colspan="3" style="padding:12px;text-align:right;font-size:10pt;font-weight:700;border-top:2px solid {{ brand.primary_color }};">{{ _("Grand Total") }}{% if tax_ns.applies %} ({{ _("gross") }}){% endif %}:</td>
-          <td style="padding:12px;text-align:right;font-size:11pt;font-weight:700;color:{{ brand.primary_color }};border-top:2px solid {{ brand.primary_color }};">{{ doc.get_formatted("grand_total") }}</td>
-        </tr>
-      </table>
-      {% if tax_ns.applies %}
-      <p style="margin:0 0 20px 0;font-size:8pt;color:#888;text-align:right;font-style:italic;">
-        {% if tax_ns.inclusive %}{{ _("All prices include statutory VAT.") }}{% else %}{{ _("All prices exclude statutory VAT.") }}{% endif %}
-      </p>
-      {% endif %}
-      {% endif %}
-
-      {#-- Signature --#}
-      {% if brand.signature_html %}
-        <div style="margin-top:24px;font-size:9pt;line-height:1.5;">{{ brand.signature_html | safe }}</div>
-      {% else %}
-        <p style="margin:24px 0 0 0;font-size:9pt;line-height:1.5;color:#666;">
-          {{ _("Best regards") }},<br>
-          <strong>{{ brand.sender_name or brand.display_name }}</strong>
-        </p>
-      {% endif %}
-    </td></tr>
-
-    {#-- Footer: shop info + legal links --#}
-    <tr><td style="padding:16px 32px;background-color:#f8f9fa;border-top:1px solid #e5e7eb;font-size:8pt;color:#888;text-align:center;line-height:1.6;">
-      <div>
-        {% if brand.shop_url %}<a href="https://{{ brand.shop_url }}" style="color:{{ brand.primary_color }};text-decoration:none;">{{ brand.shop_url }}</a>{% endif %}
-        {% if brand.support_email %} · <a href="mailto:{{ brand.support_email }}" style="color:{{ brand.primary_color }};text-decoration:none;">{{ brand.support_email }}</a>{% endif %}
-      </div>
-      {% if brand.privacy_policy_url or brand.terms_url %}
-      <div style="margin-top:6px;">
-        {% if brand.privacy_policy_url %}<a href="{{ brand.privacy_policy_url }}" style="color:#888;text-decoration:underline;">{{ _("Privacy Policy") }}</a>{% endif %}
-        {% if brand.privacy_policy_url and brand.terms_url %} · {% endif %}
-        {% if brand.terms_url %}<a href="{{ brand.terms_url }}" style="color:#888;text-decoration:underline;">{{ _("Terms and Conditions") }}</a>{% endif %}
-      </div>
-      {% endif %}
-      {% if brand.imprint_html %}
-      <div style="margin-top:10px;padding-top:10px;border-top:1px solid #e5e7eb;text-align:left;font-size:7.5pt;color:#999;line-height:1.5;">
-        <strong>{{ _("Imprint") }}</strong><br>
-        {{ brand.imprint_html | safe }}
-      </div>
-      {% endif %}
-    </td></tr>
-
+  {#-- Document details --#}
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;font-family:{{ font }};font-size:14px;">
+    {% if shipped and ship.tracking_no %}<tr><td style="padding:4px 12px 4px 0;color:{{ mut }};">{{ _("Invoice Number") if doc.doctype == "Sales Invoice" else _("Delivery Note") }}</td><td style="padding:4px 0;">{{ doc.name | e }}</td></tr>{% endif %}
+    <tr><td style="padding:4px 12px 4px 0;color:{{ mut }};">{{ _("Date") }}</td><td style="padding:4px 0;">{{ frappe.utils.formatdate(doc.get("transaction_date") or doc.get("posting_date"), "dd.MM.yyyy") }}</td></tr>
+    {% if doc.po_no %}<tr><td style="padding:4px 12px 4px 0;color:{{ mut }};">{{ _("Your Order No.") }}</td><td style="padding:4px 0;">{{ doc.po_no | e }}</td></tr>{% endif %}
   </table>
+
+  {#-- Detect once whether tax actually applies to this doc. We gate on
+       ERPNext's own ``total_taxes_and_charges`` so 0% / reverse-charge /
+       tax-exempt orders (which still ship a Sales Taxes table with
+       tax_amount=0) show no breakdown and no disclaimer. --#}
+  {%- set tax_ns = namespace(inclusive=False, applies=False) -%}
+  {%- if (doc.total_taxes_and_charges or 0) > 0 -%}
+    {%- set tax_ns.applies = True -%}
+    {%- for tx in (doc.taxes or []) -%}{%- if tx.included_in_print_rate -%}{%- set tax_ns.inclusive = True -%}{%- endif -%}{%- endfor -%}
+  {%- endif -%}
+
+  {#-- Items --#}
+  {% if doc.items %}
+  {% set th = "font-family:" ~ font ~ ";font-size:12px;color:" ~ mut ~ ";text-transform:uppercase;letter-spacing:.5px;padding:0 0 8px;border-bottom:2px solid " ~ line ~ ";" %}
+  {% set td = "font-family:" ~ font ~ ";font-size:14px;color:" ~ ink ~ ";padding:12px 0;border-bottom:1px solid " ~ line ~ ";vertical-align:top;" %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0;border-collapse:collapse;">
+    <tr><th align="left" style="{{ th }}">{{ _("Item") }}</th><th align="right" style="{{ th }}padding-left:10px;">{{ _("Qty") }}</th><th align="right" style="{{ th }}padding-left:10px;">{{ _("Total") }}</th></tr>
+    {% for item in doc.items %}
+    <tr>
+      <td style="{{ td }}"><strong>{{ item.item_name | e }}</strong>
+        {% if item.item_code %}<br><span style="font-size:12px;color:{{ mut }};">{{ _("Item No.") }} {{ item.item_code | e }}</span>{% endif %}
+        {% if item.rate %}<br><span style="font-size:12px;color:{{ mut }};">{{ _("Unit Price") }}: {{ frappe.format_value(item.rate, cur) }}</span>{% endif %}</td>
+      <td align="right" style="{{ td }}padding-left:10px;white-space:nowrap;">{{ ("%g"|format(item.qty))|replace(".", ",") }}</td>
+      <td align="right" style="{{ td }}padding-left:10px;white-space:nowrap;font-weight:700;">{{ frappe.format_value(item.amount, cur) }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% set tl = "font-family:" ~ font ~ ";font-size:14px;color:" ~ mut ~ ";padding:3px 0;" %}
+  {% set tv = "font-family:" ~ font ~ ";font-size:14px;color:" ~ ink ~ ";padding:3px 0;white-space:nowrap;" %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 8px;">
+    {% if tax_ns.applies %}
+    <tr><td align="right" style="{{ tl }}">{{ _("Net Total") }}</td><td align="right" width="110" style="{{ tv }}">{{ doc.get_formatted("net_total") }}</td></tr>
+    {% for tx in doc.taxes %}{% if tx.tax_amount %}<tr><td align="right" style="{{ tl }}">{{ tx.description }}</td><td align="right" style="{{ tv }}">{{ frappe.format_value(tx.tax_amount, cur) }}</td></tr>{% endif %}{% endfor %}
+    {% endif %}
+    <tr><td align="right" style="{{ tv }}font-size:17px;font-weight:700;padding-top:10px;border-top:2px solid {{ line }};">{{ _("Grand Total") }}</td><td align="right" style="{{ tv }}font-size:17px;font-weight:700;padding-top:10px;border-top:2px solid {{ line }};">{{ doc.get_formatted("grand_total") }}</td></tr>
+  </table>
+  {% if tax_ns.applies %}<p style="margin:0 0 20px;font-size:12px;color:{{ mut }};text-align:right;">{% if tax_ns.inclusive %}{{ _("All prices include statutory VAT.") }}{% else %}{{ _("All prices exclude statutory VAT.") }}{% endif %}</p>{% endif %}
+  {% endif %}
+
+  {#-- Signature --#}
+  {% if brand.signature_html %}
+    <div style="margin-top:24px;font-size:15px;line-height:1.6;">{{ brand.signature_html | safe }}</div>
+  {% else %}
+    <p style="margin:24px 0 0;font-size:15px;line-height:1.6;">{{ _("Best regards") }}<br><strong>{{ brand.sender_name or brand.display_name }}</strong></p>
+  {% endif %}
+</td></tr>
+
+{#-- Footer: imprint left, bank details right --#}
+{% set bank = get_default_bank_info(doc.company) %}
+{% set col = "font-family:" ~ font ~ ";font-size:12px;line-height:1.6;color:" ~ mut ~ ";vertical-align:top;" %}
+<tr><td bgcolor="#FFFFFF" class="nm-pad" style="background:#FFFFFF;border-top:1px solid {{ line }};border-radius:0 0 10px 10px;padding:22px 32px 26px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+    <td width="50%" class="nm-col" style="{{ col }}padding-right:12px;">
+      <strong style="color:{{ ink }};">{{ brand.display_name | e }}</strong>
+      {% if brand.imprint_html %}<div>{{ brand.imprint_html | safe }}</div>{% endif %}
+      {% if brand.support_email %}<a href="mailto:{{ brand.support_email }}" style="color:{{ mut }};">{{ brand.support_email }}</a>{% endif %}
+    </td>
+    {% if bank.iban %}
+    <td width="50%" class="nm-col" style="{{ col }}padding-left:12px;">
+      <strong style="color:{{ ink }};">{{ _("Bank Details") }}</strong><br>
+      {% if bank.bank %}{{ bank.bank }}<br>{% endif %}
+      {% if brand.bank_account_holder %}{{ _("Account Holder") }}: {{ brand.bank_account_holder }}<br>{% endif %}
+      IBAN: {{ bank.iban }}<br>
+      {% if bank.bic %}BIC: {{ bank.bic }}{% endif %}
+    </td>
+    {% endif %}
+  </tr></table>
+</td></tr>
+<tr><td align="center" style="padding:16px 12px 0;font-family:{{ font }};font-size:12px;color:#8A9096;">
+  {% if shop_link %}<a href="{{ shop_link }}" style="color:#8A9096;text-decoration:none;">{{ brand.shop_url }}</a>{% endif %}
+  {% if brand.privacy_policy_url %} · <a href="{{ brand.privacy_policy_url }}" style="color:#8A9096;">{{ _("Privacy Policy") }}</a>{% endif %}
+  {% if brand.terms_url %} · <a href="{{ brand.terms_url }}" style="color:#8A9096;">{{ _("Terms and Conditions") }}</a>{% endif %}
+</td></tr>
+
+</table>
 </td></tr>
 </table>
 </body>
