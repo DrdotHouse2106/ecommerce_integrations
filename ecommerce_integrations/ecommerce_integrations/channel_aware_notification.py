@@ -82,6 +82,27 @@ def _skip(notification_name: str, doc, brand: dict) -> bool:
 	return False
 
 
+def _already_sent(doc, subject_template: str, language: str | None = None) -> bool:
+	"""Order mails fire on a status change. Cancelling a Delivery Note sets the
+	order back to "To Deliver and Bill", which must not confirm it again.
+	The subject is rendered in the language it was sent in, so it matches."""
+	original_lang = frappe.local.lang
+	try:
+		if language:
+			frappe.local.lang = language
+		subject = frappe.render_template(subject_template or "", {"doc": doc})
+	except Exception:
+		return False
+	finally:
+		frappe.local.lang = original_lang
+	return bool(subject) and bool(frappe.db.exists("Communication", {
+		"reference_doctype": doc.doctype,
+		"reference_name": doc.name,
+		"communication_type": "Automated Message",
+		"subject": subject,
+	}))
+
+
 def _resolve_channel_name(doc) -> str:
 	"""Branding name for sender routing, see ``resolve_branding_name``."""
 	from ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_channel_branding.ecommerce_channel_branding import (
@@ -97,6 +118,10 @@ class ChannelAwareNotification(Notification):
 		brand = get_branding(channel_name)
 		if _skip(self.name, doc, brand):
 			return
+		if self.name in ORDER_NOTIFICATIONS:
+			field = SUBJECT_FIELD_BY_NOTIFICATION.get(self.name)
+			if _already_sent(doc, (brand.get(field) or "").strip() or self.subject, brand.get("language")):
+				return
 
 		if not channel_name:
 			return super().send(doc)
