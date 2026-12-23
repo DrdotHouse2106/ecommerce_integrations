@@ -306,25 +306,10 @@ def create_invoice_from_delivery_note(
     logger = get_logger("create_invoice_from_delivery_note")
 
     try:
-        # Check if Sales Invoice already exists for this Delivery Note
-        existing_si = frappe.db.get_value(
-            "Sales Invoice Item",
-            {"delivery_note": delivery_note_name, "docstatus": ["!=", 2]},
-            "parent"
-        )
+        existing_si = find_existing_invoice(delivery_note_name, sales_order_name)
         if existing_si:
-            logger.info(f"Sales Invoice {existing_si} already exists for DN {delivery_note_name}")
+            logger.info(f"Sales Invoice {existing_si} already exists for DN {delivery_note_name} / SO {sales_order_name}")
             return existing_si
-
-        # Also check by Sales Order (fallback)
-        existing_si_by_so = frappe.db.get_value(
-            "Sales Invoice Item",
-            {"sales_order": sales_order_name, "docstatus": ["!=", 2]},
-            "parent"
-        )
-        if existing_si_by_so:
-            logger.info(f"Sales Invoice {existing_si_by_so} already exists for SO {sales_order_name}")
-            return existing_si_by_so
 
         # Create Sales Invoice from Delivery Note
         from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
@@ -373,7 +358,35 @@ def create_invoice_from_delivery_note(
             method="create_invoice_from_delivery_note",
             message=f"Failed to create invoice from DN {delivery_note_name}: {e!s}"
         )
+        send_delivery_note_mail(delivery_note_name)
         return None
+
+
+def find_existing_invoice(delivery_note_name: str, sales_order_name: str | None) -> str | None:
+    """Sales Invoice (not cancelled) that already bills this Delivery Note or its Sales Order."""
+    existing = frappe.db.get_value(
+        "Sales Invoice Item", {"delivery_note": delivery_note_name, "docstatus": ["!=", 2]}, "parent"
+    )
+    if not existing and sales_order_name:
+        existing = frappe.db.get_value(
+            "Sales Invoice Item", {"sales_order": sales_order_name, "docstatus": ["!=", 2]}, "parent"
+        )
+    return existing or None
+
+
+def send_delivery_note_mail(delivery_note_name: str) -> None:
+    """The shipping mail is held back for the invoice mail. If no invoice
+    comes, send the shipping mail after all."""
+    try:
+        if not frappe.db.get_value("Notification", "Ecommerce Delivery Note", "enabled"):
+            return
+        dn = frappe.get_doc("Delivery Note", delivery_note_name)
+        dn.flags.send_shipping_mail = True
+        frappe.get_doc("Notification", "Ecommerce Delivery Note").send(dn)
+    except Exception as e:
+        get_logger("create_invoice_from_delivery_note").error(
+            f"Failed to send shipping mail for {delivery_note_name}", exception=e, persist=True
+        )
 
 
 def on_delivery_note_cancel(doc, method=None):

@@ -56,3 +56,51 @@ class TestDeliveryStatus(unittest.TestCase):
         self.assertTrue(fn(client, "ord-1", None, tracking_number="NEW,OLD"))
         client.request_patch.assert_called_once_with("order-delivery/d1", {"trackingCodes": ["OLD", "NEW"]})
         client.request_post.assert_called_once()  # search only, no state change
+
+
+class TestShippingMailSkip(unittest.TestCase):
+    """The shipping mail is held back only when a new invoice (and its mail) follows."""
+
+    def _skip(self, existing_invoice=None, sales_order="SO-1", flags=None, auto=1):
+        from ecommerce_integrations.ecommerce_integrations import channel_aware_notification as can
+        from ecommerce_integrations.shopware6 import status_sync as ss
+        doc = SimpleNamespace(
+            name="DN-2",
+            flags=SimpleNamespace(**(flags or {})),
+            get=lambda f, d=None: {
+                "ecommerce_source": can.STOREFRONT_SHOPWARE,
+                "items": [{"against_sales_order": sales_order}],
+            }.get(f, d),
+        )
+        with patch.object(can.frappe.db, "get_single_value", return_value=auto), \
+             patch.object(ss, "find_existing_invoice", return_value=existing_invoice):
+            return can._skip("Ecommerce Delivery Note", doc, {})
+
+    def test_first_shipment_waits_for_invoice_mail(self):
+        self.assertTrue(self._skip())
+
+    def test_second_partial_shipment_gets_its_own_mail(self):
+        self.assertFalse(self._skip(existing_invoice="SINV-1"))
+
+    def test_no_sales_order_gets_its_own_mail(self):
+        self.assertFalse(self._skip(sales_order=None))
+
+    def test_forced_after_failed_invoice(self):
+        self.assertFalse(self._skip(flags={"send_shipping_mail": True}))
+
+    def test_auto_invoice_off(self):
+        self.assertFalse(self._skip(auto=0))
+
+    def test_failed_invoice_sends_shipping_mail(self):
+        from ecommerce_integrations.shopware6 import status_sync as ss
+        notification = MagicMock()
+        dn = SimpleNamespace(flags=SimpleNamespace())
+        with patch.object(ss, "find_existing_invoice", return_value=None), \
+             patch("erpnext.stock.doctype.delivery_note.delivery_note.make_sales_invoice", side_effect=Exception("boom")), \
+             patch.object(ss, "create_shopware_log"), \
+             patch.object(ss, "get_logger"), \
+             patch.object(ss.frappe.db, "get_value", return_value=1), \
+             patch.object(ss.frappe, "get_doc", side_effect=lambda dt, n: dn if dt == "Delivery Note" else notification):
+            self.assertIsNone(ss.create_invoice_from_delivery_note("DN-2", "SO-1", "ord-1"))
+        notification.send.assert_called_once_with(dn)
+        self.assertTrue(dn.flags.send_shipping_mail)

@@ -78,8 +78,24 @@ def _skip(notification_name: str, doc, brand: dict) -> bool:
 	if notification_name in ORDER_NOTIFICATIONS:
 		return bool(setting("shopware_sends_order_confirmation"))
 	if notification_name == "Ecommerce Delivery Note":
-		return bool(setting("auto_create_invoice_on_shipment")) and not doc.get("skip_auto_invoice")
+		return (
+			bool(setting("auto_create_invoice_on_shipment"))
+			and not doc.get("skip_auto_invoice")
+			and not getattr(getattr(doc, "flags", None), "send_shipping_mail", False)
+			and _new_invoice_follows(doc)
+		)
 	return False
+
+
+def _new_invoice_follows(doc) -> bool:
+	"""True if the automatic invoice will be created for this Delivery Note:
+	it has a Sales Order and nothing bills it yet. A second partial shipment
+	(order already invoiced) gets no new invoice, so it needs its own mail."""
+	from ecommerce_integrations.shopware6.status_sync import find_existing_invoice
+
+	items = doc.get("items") or []
+	sales_order = items[0].get("against_sales_order") if items else None
+	return bool(sales_order) and not find_existing_invoice(doc.name, sales_order)
 
 
 def _already_sent(doc, subject_template: str, language: str | None = None) -> bool:
