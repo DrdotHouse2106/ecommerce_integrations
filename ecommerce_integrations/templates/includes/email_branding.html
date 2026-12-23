@@ -14,6 +14,11 @@
   {% set title = _(brand.order_confirmation_title) %}
   {% set greeting = brand.email_confirmation_greeting %}
   {% set body = brand.email_confirmation_body %}
+{% elif kind == "invoice" and doc.get("is_return") %}
+  {#-- Credit note: no shipping text, no payment request --#}
+  {% set title = _("Credit Note") %}
+  {% set greeting = brand.email_invoice_greeting %}
+  {% set body = "<p>" ~ _("please find your credit note attached as a PDF.") ~ "</p>" %}
 {% elif kind == "invoice" and ship.delivery_note %}
   {#-- Invoice made from a shipment: one mail for "shipped" + invoice --#}
   {% set title = _(brand.email_shipment_title or "Your order has shipped") %}
@@ -70,7 +75,7 @@
       <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:{{ mut }};margin-bottom:4px;">{{ _("Tracking number") }}</div>
       <div style="font-size:19px;font-weight:700;color:{{ ink }};">{{ ship.tracking_no | e }}</div>
     {% else %}
-      <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:{{ mut }};margin-bottom:4px;">{{ _("Invoice Number") if doc.doctype == "Sales Invoice" else (_("Delivery Note") if doc.doctype == "Delivery Note" else _("Order Number")) }}</div>
+      <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:{{ mut }};margin-bottom:4px;">{{ (_("Credit Note Number") if doc.get("is_return") else _("Invoice Number")) if doc.doctype == "Sales Invoice" else (_("Delivery Note") if doc.doctype == "Delivery Note" else _("Order Number")) }}</div>
       <div style="font-size:19px;font-weight:700;color:{{ ink }};">{{ doc.name | e }}</div>
     {% endif %}
   </td></tr></table>

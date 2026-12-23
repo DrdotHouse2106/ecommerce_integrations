@@ -27,4 +27,9 @@ def resolve_channel_versandabsender(channel_name: str) -> str | None:
 		return None
 	if not frappe.db.has_column("Ecommerce Channel Branding", "versandabsender"):
 		return None
-	return frappe.db.get_value("Ecommerce Channel Branding", channel_name, "versandabsender")
+	from ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_channel_branding.ecommerce_channel_branding import (
+		branding_record_name,
+	)
+
+	record = branding_record_name(channel_name)
+	return frappe.db.get_value("Ecommerce Channel Branding", record, "versandabsender") if record else None

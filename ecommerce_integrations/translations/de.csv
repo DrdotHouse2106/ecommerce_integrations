@@ -1153,3 +1153,12 @@ Shipping Mail: Wait for Tracking (hours),Versandmail: auf Sendungsnummer warten 
 "Hold the shipping mail until the Delivery Note has a tracking number, at most this many hours. 0 = send right away.","Versandmail zurückhalten, bis am Lieferschein eine Sendungsnummer steht, höchstens so viele Stunden. 0 = sofort senden."
 Shipping Methods without Tracking,Versandarten ohne Sendungsnummer
 "Shipping methods that never get a tracking number (e.g. pickup), one per line. Their shipping mail is sent right away.","Versandarten, die nie eine Sendungsnummer bekommen (z. B. Abholung), eine je Zeile. Ihre Versandmail geht sofort raus."
+Credit Note,Gutschrift
+Credit Note Details,Gutschriftdetails
+Credit Note No.,Gutschrift-Nr.
+Credit Note Date,Gutschriftdatum
+For Invoice,Zu Rechnung
+Credit Note Number,Gutschriftnummer
+please find your credit note attached as a PDF.,anbei erhalten Sie Ihre Gutschrift im PDF-Format.
+Additional Channel Names,Weitere Kanalnamen
+"Further sales channel names that use this branding, one per line (e.g. when the shop's channel is named differently).","Weitere Verkaufskanäle, die dieses Branding nutzen, einer je Zeile (z. B. wenn der Kanal im Shop anders heißt)."

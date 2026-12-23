@@ -55,6 +55,10 @@ SUBJECT_FIELD_BY_NOTIFICATION = {
 }
 
 
+INVOICE_NOTIFICATION = "Ecommerce Sales Invoice"
+CREDIT_NOTE_SUBJECT = '{{ _("Credit Note") }} {{ doc.name }}'
+
+
 # Customer-facing notifications shipped as fixtures.
 CUSTOMER_NOTIFICATIONS = frozenset({
 	"Ecommerce Order Acknowledgment",
@@ -156,6 +160,9 @@ class ChannelAwareNotification(Notification):
 		)
 		subject_field = SUBJECT_FIELD_BY_NOTIFICATION.get(self.name)
 		brand_subject = (brand.get(subject_field) or "").strip() if subject_field else ""
+		if self.name == INVOICE_NOTIFICATION and doc.get("is_return"):
+			# The branding's invoice subject reads "Invoice ..."; a credit note says what it is.
+			brand_subject = CREDIT_NOTE_SUBJECT
 
 		if not (email_account or sender_name or bcc_email or language or einvoice_active or brand_subject):
 			return super().send(doc)

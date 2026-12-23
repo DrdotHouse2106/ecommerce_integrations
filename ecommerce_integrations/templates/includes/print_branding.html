@@ -171,11 +171,12 @@ html, body { margin: 0; padding: 0; height: 100%; }
 {#-- Invoice details block (Sales Invoice equivalent of the Order Details info table). --#}
 {%- macro invoice_details_block(doc, brand, is_paid) -%}
 <div class="address-block">
-  <h4>{{ _("Invoice Details") }}</h4>
+  <h4>{{ _("Credit Note Details") if doc.is_return else _("Invoice Details") }}</h4>
   <table class="info-table">
     <tr><td>{{ _("Customer No.") }}:</td><td>{{ doc.customer | e }}</td></tr>
-    <tr><td>{{ _("Invoice No.") }}:</td><td><strong>{{ doc.name | e }}</strong></td></tr>
-    <tr><td>{{ _("Invoice Date") }}:</td><td>{{ frappe.utils.formatdate(doc.posting_date, "long") }}</td></tr>
+    <tr><td>{{ _("Credit Note No.") if doc.is_return else _("Invoice No.") }}:</td><td><strong>{{ doc.name | e }}</strong></td></tr>
+    <tr><td>{{ _("Credit Note Date") if doc.is_return else _("Invoice Date") }}:</td><td>{{ frappe.utils.formatdate(doc.posting_date, "long") }}</td></tr>
+    {% if doc.is_return and doc.return_against %}<tr><td>{{ _("For Invoice") }}:</td><td>{{ doc.return_against | e }}</td></tr>{% endif %}
     {% if doc.get("from_date") and doc.get("to_date") %}<tr><td>{{ _("Service Period") }}:</td><td>{{ frappe.utils.formatdate(doc.from_date) }} – {{ frappe.utils.formatdate(doc.to_date) }}</td></tr>{% endif %}
     {% if not is_paid and doc.due_date %}
     <tr class="highlight"><td>{{ _("Due Date") }}:</td><td><strong style="color: {{ brand.primary_color }};">{{ frappe.utils.formatdate(doc.due_date, "long") }}</strong></td></tr>
@@ -243,7 +244,7 @@ html, body { margin: 0; padding: 0; height: 100%; }
 
 <div class="print-format-container">
 
-{{ document_header(doc, brand, _("Invoice"), is_paid, payment_mode, is_tax_exempt, is_private) }}
+{{ document_header(doc, brand, _("Credit Note") if doc.is_return else _("Invoice"), is_paid, payment_mode, is_tax_exempt, is_private) }}
 
 <div class="address-section">
   <div class="address-block">

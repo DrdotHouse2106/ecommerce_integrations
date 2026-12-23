@@ -84,9 +84,10 @@ def get_branding(channel_name: str = "") -> dict:
 	result = dict(DEFAULTS)
 	result["display_name"] = channel_name or "Shop"
 
-	if channel_name:
+	record = branding_record_name(channel_name)
+	if record:
 		values = frappe.db.get_value(
-			"Ecommerce Channel Branding", channel_name, BRANDING_FIELDS, as_dict=True
+			"Ecommerce Channel Branding", record, BRANDING_FIELDS, as_dict=True
 		)
 		if values:
 			for k, v in values.items():
@@ -103,6 +104,27 @@ def get_branding(channel_name: str = "") -> dict:
 
 	setattr(frappe.local, cache_key, result)
 	return result
+
+
+def branding_record_name(channel_name: str) -> str:
+	"""Branding record for a channel: the record named like the channel, else the
+	one listing the channel under ``channel_aliases`` (shops often name their
+	sales channels differently from the brand)."""
+	if not channel_name:
+		return ""
+	if frappe.db.exists("Ecommerce Channel Branding", channel_name):
+		return channel_name
+	if not frappe.db.has_column("Ecommerce Channel Branding", "channel_aliases"):
+		return ""
+	wanted = channel_name.strip().lower()
+	for row in frappe.get_all(
+		"Ecommerce Channel Branding",
+		filters={"channel_aliases": ["is", "set"]},
+		fields=["name", "channel_aliases"],
+	):
+		if wanted in {a.strip().lower() for a in row.channel_aliases.splitlines() if a.strip()}:
+			return row.name
+	return ""
 
 
 def resolve_branding_name(doc) -> str:
