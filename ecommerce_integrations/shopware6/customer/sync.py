@@ -127,11 +127,12 @@ def get_customer_from_shopware_order(order: dict[str, Any], _retry_count: int = 
                     # A concurrent customer.written webhook inserted this customer
                     # but committed only after releasing the sync lock, so our
                     # is_synced() check missed it. Use that customer instead of
-                    # losing the order; the locking read sees the committed row.
+                    # losing the order. Our transaction still reads its old
+                    # snapshot (the Sales Order's link check would not find the
+                    # customer), so end it: nothing worth keeping precedes this.
                     frappe.db.rollback(save_point="shopware_order_customer")
-                    existing = frappe.db.get_value(
-                        "Customer", {CUSTOMER_ID_FIELD: customer_id}, "name", for_update=True
-                    )
+                    frappe.db.commit()
+                    existing = frappe.db.get_value("Customer", {CUSTOMER_ID_FIELD: customer_id}, "name")
                     if not existing:
                         raise
                     logger.info(
