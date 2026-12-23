@@ -120,7 +120,25 @@ def get_customer_from_shopware_order(order: dict[str, Any], _retry_count: int = 
             sales_channel_id = order.get("salesChannelId", "")
 
             if not customer.is_synced():
-                customer.sync_customer(customer_data, sales_channel_id=sales_channel_id)
+                frappe.db.savepoint("shopware_order_customer")
+                try:
+                    customer.sync_customer(customer_data, sales_channel_id=sales_channel_id)
+                except frappe.DuplicateEntryError:
+                    # A concurrent customer.written webhook inserted this customer
+                    # but committed only after releasing the sync lock, so our
+                    # is_synced() check missed it. Use that customer instead of
+                    # losing the order; the locking read sees the committed row.
+                    frappe.db.rollback(save_point="shopware_order_customer")
+                    existing = frappe.db.get_value(
+                        "Customer", {CUSTOMER_ID_FIELD: customer_id}, "name", for_update=True
+                    )
+                    if not existing:
+                        raise
+                    logger.info(
+                        f"Customer for customer_id={customer_id} was created concurrently; "
+                        f"using {existing}"
+                    )
+                    return existing
             else:
                 customer.update_customer_data(customer_data)
                 customer.update_existing_addresses(customer_data)
