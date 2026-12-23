@@ -104,3 +104,39 @@ class TestShippingMailSkip(unittest.TestCase):
             self.assertIsNone(ss.create_invoice_from_delivery_note("DN-2", "SO-1", "ord-1"))
         notification.send.assert_called_once_with(dn)
         self.assertTrue(dn.flags.send_shipping_mail)
+
+
+class TestShippingMailWaitsForTracking(unittest.TestCase):
+    def _awaits(self, tracking="", method="", is_return=0, hours=24, forced=False, dn="DN-1"):
+        from ecommerce_integrations.ecommerce_integrations import shipping_mail as sm
+        doc = SimpleNamespace(
+            doctype="Sales Invoice",
+            flags=SimpleNamespace(send_shipping_mail=forced),
+            get=lambda f, d=None: {"is_return": is_return}.get(f, d),
+        )
+        brand = {"shipping_mail_wait_hours": hours, "shipping_methods_without_tracking": "Abholung\n"}
+        info = {"delivery_note": dn, "tracking_no": tracking, "tracking_url": ""}
+        with patch.object(sm, "get_shipment_info", return_value=info), \
+             patch.object(sm, "_shipping_method", return_value=method):
+            return sm.awaits_tracking(doc, brand)
+
+    def test_waits_without_tracking(self):
+        self.assertTrue(self._awaits())
+
+    def test_sends_with_tracking(self):
+        self.assertFalse(self._awaits(tracking="0123"))
+
+    def test_pickup_is_not_held(self):
+        self.assertFalse(self._awaits(method=" abholung "))
+
+    def test_credit_note_is_not_held(self):
+        self.assertFalse(self._awaits(is_return=1))
+
+    def test_off_when_no_wait_time(self):
+        self.assertFalse(self._awaits(hours=0))
+
+    def test_release_and_fallback_send_anyway(self):
+        self.assertFalse(self._awaits(forced=True))
+
+    def test_invoice_without_shipment_is_not_held(self):
+        self.assertFalse(self._awaits(dn=""))

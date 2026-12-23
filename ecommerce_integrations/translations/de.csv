@@ -1148,3 +1148,8 @@ Your order has shipped,Ihre Bestellung ist unterwegs
 good news – your order has been dispatched and is on its way to you.,gute Nachricht – Ihre Bestellung wurde verschickt und ist auf dem Weg zu Ihnen.
 Invoice Number,Rechnungsnummer
 Bank Details,Bankverbindung
+Shipping mail held until a tracking number is set.,Versandmail wartet auf die Sendungsnummer.
+Shipping Mail: Wait for Tracking (hours),Versandmail: auf Sendungsnummer warten (Stunden)
+"Hold the shipping mail until the Delivery Note has a tracking number, at most this many hours. 0 = send right away.","Versandmail zurückhalten, bis am Lieferschein eine Sendungsnummer steht, höchstens so viele Stunden. 0 = sofort senden."
+Shipping Methods without Tracking,Versandarten ohne Sendungsnummer
+"Shipping methods that never get a tracking number (e.g. pickup), one per line. Their shipping mail is sent right away.","Versandarten, die nie eine Sendungsnummer bekommen (z. B. Abholung), eine je Zeile. Ihre Versandmail geht sofort raus."

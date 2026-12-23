@@ -27,6 +27,7 @@ import frappe
 from frappe.email.doctype.notification.notification import Notification
 
 from ecommerce_integrations.ecommerce_integrations.ecommerce_custom_fields import STOREFRONT_SHOPWARE
+from ecommerce_integrations.ecommerce_integrations.shipping_mail import SHIPPING_NOTIFICATIONS, awaits_tracking, hold
 
 from ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_channel_branding.ecommerce_channel_branding import (
 	get_branding,
@@ -133,6 +134,9 @@ class ChannelAwareNotification(Notification):
 		channel_name = _resolve_channel_name(doc)
 		brand = get_branding(channel_name)
 		if _skip(self.name, doc, brand):
+			return
+		if self.name in SHIPPING_NOTIFICATIONS and awaits_tracking(doc, brand):
+			hold(doc)
 			return
 		if self.name in ORDER_NOTIFICATIONS:
 			field = SUBJECT_FIELD_BY_NOTIFICATION.get(self.name)

@@ -9,7 +9,7 @@ BRANDING_FIELDS = [
 	"primary_color", "dark_color", "accent_text_color", "logo", "logo_data_uri",
 	"outgoing_email_account", "outgoing_email_account_invoice",
 	"sender_name", "language", "reply_to_email", "bcc_email", "suppress_customer_emails",
-	"enable_einvoice",
+	"enable_einvoice", "shipping_mail_wait_hours", "shipping_methods_without_tracking",
 	"order_ack_title", "order_ack_intro",
 	"order_confirmation_title", "order_confirmation_intro",
 	"delivery_note_title", "delivery_note_intro",
@@ -138,7 +138,7 @@ def get_branding_for_doc(doc) -> dict:
 
 
 TRACKING_URL_FIELDS = ("custom_tracking_url", "vi_tracking_url")
-TRACKING_NO_FIELDS = ("custom_tracking_no", "lr_no")
+TRACKING_NO_FIELDS = ("custom_tracking_no", "vi_sendungsnummer", "lr_no")
 
 
 def get_shipment_info(doc) -> dict:
@@ -148,8 +148,8 @@ def get_shipment_info(doc) -> dict:
 	invoice mail stays a plain invoice mail.
 	"""
 	info = {"delivery_note": "", "tracking_no": "", "tracking_url": ""}
-	if not doc:
-		return info
+	if not doc or (doc.doctype == "Sales Invoice" and doc.get("is_return")):
+		return info  # a credit note is no shipment
 	if doc.doctype == "Delivery Note":
 		info["delivery_note"] = doc.name
 	else:

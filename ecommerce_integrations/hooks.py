@@ -267,6 +267,7 @@ doc_events = {
 			"ecommerce_integrations.medusa.status_sync.on_delivery_note_submit",
 		],
 		"on_cancel": "ecommerce_integrations.shopware6.status_sync.on_delivery_note_cancel",
+		"on_update_after_submit": "ecommerce_integrations.ecommerce_integrations.shipping_mail.on_delivery_note_update_after_submit",
 	},
 	"Payment Entry": {
 		"before_insert": "ecommerce_integrations.ecommerce_integrations.channel_propagation.propagate_to_payment_entry",
@@ -339,6 +340,8 @@ scheduler_events = {
 		"ecommerce_integrations.product_sync.tasks.recover_stale_product_syncs",
 		# Shopware: retry payment webhooks that could not be verified (outage)
 		"ecommerce_integrations.shopware6.payment.retry_unverified_payments",
+		# Shipping mails held for a tracking number: send once the wait time is over
+		"ecommerce_integrations.ecommerce_integrations.shipping_mail.release_overdue",
 	],
 	"hourly_long": [
 		"ecommerce_integrations.zenoti.doctype.zenoti_settings.zenoti_settings.sync_invoices",

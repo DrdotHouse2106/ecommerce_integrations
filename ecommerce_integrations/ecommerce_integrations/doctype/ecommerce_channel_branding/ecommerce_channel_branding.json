@@ -54,6 +54,8 @@
   "email_shipment_title",
   "email_shipment_greeting",
   "email_shipment_body",
+  "shipping_mail_wait_hours",
+  "shipping_methods_without_tracking",
   "section_break_footer",
   "signature_html",
   "bank_account_holder",
@@ -401,11 +403,25 @@
    "fieldname": "terms_url",
    "fieldtype": "Data",
    "label": "Terms URL"
+  },
+  {
+   "default": "0",
+   "description": "Hold the shipping mail until the Delivery Note has a tracking number, at most this many hours. 0 = send right away.",
+   "fieldname": "shipping_mail_wait_hours",
+   "fieldtype": "Int",
+   "label": "Shipping Mail: Wait for Tracking (hours)",
+   "non_negative": 1
+  },
+  {
+   "description": "Shipping methods that never get a tracking number (e.g. pickup), one per line. Their shipping mail is sent right away.",
+   "fieldname": "shipping_methods_without_tracking",
+   "fieldtype": "Small Text",
+   "label": "Shipping Methods without Tracking"
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-18 12:00:00.000000",
+ "modified": "2026-12-23 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "ecommerce_integrations",
  "name": "Ecommerce Channel Branding",
