@@ -363,13 +363,18 @@ def create_invoice_from_delivery_note(
 
 
 def find_existing_invoice(delivery_note_name: str, sales_order_name: str | None) -> str | None:
-    """Sales Invoice (not cancelled) that already bills this Delivery Note or its Sales Order."""
+    """Sales Invoice (not cancelled) that already bills this Delivery Note, or
+    that billed its Sales Order directly (e.g. an invoice made from the order
+    before shipping). Invoices of other Delivery Notes of the same order don't
+    count: each partial shipment gets its own invoice."""
     existing = frappe.db.get_value(
         "Sales Invoice Item", {"delivery_note": delivery_note_name, "docstatus": ["!=", 2]}, "parent"
     )
     if not existing and sales_order_name:
         existing = frappe.db.get_value(
-            "Sales Invoice Item", {"sales_order": sales_order_name, "docstatus": ["!=", 2]}, "parent"
+            "Sales Invoice Item",
+            {"sales_order": sales_order_name, "delivery_note": ["is", "not set"], "docstatus": ["!=", 2]},
+            "parent",
         )
     return existing or None
 

@@ -94,8 +94,9 @@ def _skip(notification_name: str, doc, brand: dict) -> bool:
 
 def _new_invoice_follows(doc) -> bool:
 	"""True if the automatic invoice will be created for this Delivery Note:
-	it has a Sales Order and nothing bills it yet. A second partial shipment
-	(order already invoiced) gets no new invoice, so it needs its own mail."""
+	it has a Sales Order and nothing bills it yet. A partial shipment gets its
+	own invoice; only an order billed directly gets no new one, so its shipment
+	needs its own mail."""
 	from ecommerce_integrations.shopware6.status_sync import find_existing_invoice
 
 	items = doc.get("items") or []
