@@ -58,6 +58,7 @@ def apply_pull(
     started_ts = time.time()
 
     run = _create_pull_run(doc, trigger_type=trigger_type, started_at=started_at)
+    doc.flags.pull_run = run.name
 
     counts = {
         "orders_pulled": 0, "orders_failed": 0,
@@ -151,15 +152,26 @@ def _pull_one_target(
             errors.append(f"Unknown backend for pull: {backend}")
         return
 
+    from ecommerce_integrations.product_sync.pull_handlers._common import PullIncomplete
+
+    started_at = now_datetime()
     try:
         n_ok, n_err = getattr(handler_module, cfg["handler"])(doc)
         counts[cfg["ok_key"]] = n_ok
         counts[cfg["err_key"]] = n_err
+        if n_err:
+            # Keep the watermark: the next run has to see these records again.
+            errors.append(f"{cfg['label']} pull: {n_err} failed, see Error Log")
+            return
         frappe.db.set_value(
             _PULL_SYNC_DOCTYPE, doc.name,
-            {cfg["watermark"]: now_datetime()},
+            {cfg["watermark"]: started_at},
             update_modified=False,
         )
+    except PullIncomplete as exc:
+        counts[cfg["ok_key"]] = exc.succeeded
+        counts[cfg["err_key"]] = exc.failed
+        errors.append(f"{cfg['label']} pull incomplete: {exc}")
     except NotImplementedError as exc:
         errors.append(
             f"{cfg['label']} pull not yet implemented for {backend}: {exc}",

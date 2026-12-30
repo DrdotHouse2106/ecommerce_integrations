@@ -50,10 +50,12 @@ def awaits_tracking(doc, brand: dict) -> bool:
 
 
 def hold(doc) -> None:
-	"""Leave a marker on the Delivery Note so ``release_overdue`` finds it."""
+	"""Leave a marker on the Delivery Note so ``release_overdue`` finds it.
+
+	Untranslated on purpose: writer and background job may run in different languages."""
 	delivery_note = get_shipment_info(doc)["delivery_note"]
 	if delivery_note and not _held(delivery_note):
-		frappe.get_doc("Delivery Note", delivery_note).add_comment("Info", frappe._(HELD_MARKER))
+		frappe.get_doc("Delivery Note", delivery_note).add_comment("Info", HELD_MARKER)
 
 
 def release(delivery_note: str) -> None:

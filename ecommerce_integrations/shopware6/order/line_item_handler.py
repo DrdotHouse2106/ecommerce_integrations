@@ -133,7 +133,7 @@ def add_order_item(
             "item_name": item_name,
             "qty": quantity,
             "rate": unit_price,
-            "warehouse": setting.warehouse,
+            "warehouse": item_warehouse(item_code, setting),
             "delivery_date": so.delivery_date,
             "description": line_item.get("label", ""),
             "delivered_by_supplier": item_drop_ship,
@@ -141,6 +141,36 @@ def add_order_item(
             "item_tax_template": _line_tax_template(so, setting, (line_item.get("price") or {}).get("calculatedTaxes")),
         },
     )
+
+
+def item_warehouse(item_code: str, setting) -> str | None:
+    """The item's own default warehouse in the shop's company, else the shop's."""
+    warehouse = frappe.db.get_value(
+        "Item Default",
+        {"parent": item_code, "parenttype": "Item", "company": setting.company},
+        "default_warehouse",
+    )
+    if warehouse:
+        row = frappe.db.get_value("Warehouse", warehouse, ["is_group", "disabled"], as_dict=True)
+        if row and not row.is_group and not row.disabled:
+            return warehouse
+    return setting.warehouse
+
+
+def set_packed_item_warehouses(so, setting) -> bool:
+    """Point each bundle component at its own warehouse.
+
+    ERPNext copies the bundle row's warehouse onto every component, although
+    the components usually lie elsewhere. The Delivery Note takes these rows
+    over from the order. Returns True if a row changed.
+    """
+    changed = False
+    for row in so.get("packed_items") or []:
+        warehouse = item_warehouse(row.item_code, setting)
+        if warehouse and row.warehouse != warehouse:
+            row.warehouse = warehouse
+            changed = True
+    return changed
 
 
 def _line_tax_template(so, setting, calculated_taxes) -> str | None:

@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 def _setting(**kw):
     base = {"order_import_channel_filter": 0, "sales_channels": [], "decimal_quantity_payload_path": "",
-            "warehouse": "Stores - X", "add_shipping_as_item": 0}
+            "warehouse": "Stores - X", "company": "Test GmbH", "add_shipping_as_item": 0}
     base.update(kw)
     return SimpleNamespace(**base)
 
@@ -28,6 +28,42 @@ class TestChannelFilter(unittest.TestCase):
         self.assertTrue(order_channel_allowed({"salesChannelId": "a"}, s))
         self.assertFalse(order_channel_allowed({"salesChannelId": "b"}, s))
         self.assertFalse(order_channel_allowed({"salesChannelId": "c"}, s))
+
+
+class TestItemWarehouse(unittest.TestCase):
+    def _patch(self, h, default, row):
+        def get_value(doctype, *args, **kwargs):
+            return default if doctype == "Item Default" else row
+
+        return patch.object(h.frappe, "db", MagicMock(get_value=get_value))
+
+    def test_item_default_wins_when_usable(self):
+        from ecommerce_integrations.shopware6.order import line_item_handler as h
+        usable = SimpleNamespace(is_group=0, disabled=0)
+        with self._patch(h, "Bin 1 - X", usable):
+            self.assertEqual(h.item_warehouse("ITEM-001", _setting()), "Bin 1 - X")
+        for default, row in ((None, None), ("Bin 1 - X", SimpleNamespace(is_group=0, disabled=1)),
+                             ("Rack - X", SimpleNamespace(is_group=1, disabled=0))):
+            with self._patch(h, default, row):
+                self.assertEqual(h.item_warehouse("ITEM-001", _setting()), "Stores - X")
+
+    def test_bundle_components_get_their_own_warehouse(self):
+        from ecommerce_integrations.shopware6.order import line_item_handler as h
+        row = SimpleNamespace(item_code="ITEM-001", warehouse="Stores - X")
+        with patch.object(h, "item_warehouse", return_value="Bin 1 - X"):
+            self.assertTrue(h.set_packed_item_warehouses({"packed_items": [row]}, _setting()))
+            self.assertEqual(row.warehouse, "Bin 1 - X")
+            self.assertFalse(h.set_packed_item_warehouses({"packed_items": [row]}, _setting()))
+
+
+class TestLateCancellation(unittest.TestCase):
+    def test_state_is_read_back(self):
+        from ecommerce_integrations.shopware6.order import order_sync as o
+        for state, expected in (("cancelled", True), ("open", False), (None, True)):
+            with patch.object(o, "_fetch_order_state", return_value=state):
+                self.assertEqual(o._still_cancelled("ord-1"), expected)
+        with patch.object(o, "_fetch_order_state", side_effect=ConnectionError), patch.object(o, "get_logger"):
+            self.assertTrue(o._still_cancelled("ord-1"))
 
 
 class TestDecimalQuantity(unittest.TestCase):

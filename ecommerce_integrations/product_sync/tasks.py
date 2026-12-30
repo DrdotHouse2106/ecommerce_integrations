@@ -2337,7 +2337,7 @@ def _ai_pre_pass(sync_doc, *, subset_item_codes: list[str] | None) -> int:
 
 
 def recover_stale_product_syncs() -> dict:
-    """Sweep Product Sync rows + Run rows stuck in ``running``.
+    """Sweep Product Sync / Pull Sync rows + Run rows stuck in ``running``.
 
     A run is considered stale when its ``modified`` (the heartbeat
     timestamp from ``_heartbeat``) is older than
@@ -2345,6 +2345,8 @@ def recover_stale_product_syncs() -> dict:
     releases the parent sync claim so the next trigger can fire.
     """
     from frappe.utils import add_to_date
+
+    from ecommerce_integrations.product_sync._locks import release_sync
 
     if frappe.flags.in_install or frappe.flags.in_migrate:
         return {"recovered": 0}
@@ -2359,7 +2361,7 @@ def recover_stale_product_syncs() -> dict:
             "status": "running",
             "modified": ["<", cutoff],
         },
-        fields=["name", "sync"],
+        fields=["name", "sync", "mode"],
     )
 
     recovered_runs = 0
@@ -2379,8 +2381,9 @@ def recover_stale_product_syncs() -> dict:
             # Only release the parent if it's still flagged 'running'
             # AND points at this stale run (don't accidentally release
             # a newer concurrent run that just started).
+            parent_doctype = "Ecommerce Pull Sync" if r.mode == "pull" else SYNC_DOCTYPE
             current = frappe.db.get_value(
-                SYNC_DOCTYPE, r.sync,
+                parent_doctype, r.sync,
                 ["sync_status", "last_heartbeat_at"],
                 as_dict=True,
             )
@@ -2390,8 +2393,8 @@ def recover_stale_product_syncs() -> dict:
                 and current.last_heartbeat_at
                 and current.last_heartbeat_at < cutoff
             ):
-                _release_sync(
-                    r.sync, status=STATUS_ERROR,
+                release_sync(
+                    parent_doctype, r.sync, status=STATUS_ERROR,
                     last_error=_("heartbeat timeout — stale run recovered"),
                 )
                 released_syncs.add(r.sync)

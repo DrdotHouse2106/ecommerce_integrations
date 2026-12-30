@@ -28,7 +28,10 @@ import frappe
 from ecommerce_integrations.product_sync.pull_handlers._common import (
     MAX_PER_RUN as _MAX_PER_RUN,
     PAGE_SIZE as _PAGE_SIZE,
+    PullIncomplete,
+    as_utc_iso,
     existing_record_set,
+    heartbeat,
     resolve_watermark,
 )
 
@@ -66,7 +69,7 @@ def pull_orders(sync_doc) -> tuple[int, int]:
         ) from exc
 
     watermark = _watermark(sync_doc, "last_order_pulled_at")
-    since = watermark.isoformat() if watermark else None
+    since = as_utc_iso(watermark)
 
     # Keep the same association expansion the webhook handler uses so
     # ``MedusaOrder.sync`` can map without round-tripping back to the
@@ -86,6 +89,7 @@ def pull_orders(sync_doc) -> tuple[int, int]:
     session, base_url = get_medusa_session()
     try:
         while seen < _MAX_PER_RUN:
+            heartbeat(sync_doc)
             params: dict[str, Any] = {
                 "limit": _PAGE_SIZE,
                 "offset": offset,
@@ -108,7 +112,7 @@ def pull_orders(sync_doc) -> tuple[int, int]:
                     title=f"Medusa pull_orders offset {offset} failed",
                     message=str(exc),
                 )
-                break
+                raise PullIncomplete(f"order offset {offset}: {exc}", succeeded, failed) from exc
 
             orders: list[dict[str, Any]] = result.get("orders", []) or []
             if not orders:
@@ -154,10 +158,7 @@ def pull_orders(sync_doc) -> tuple[int, int]:
             pass
 
     if seen >= _MAX_PER_RUN:
-        frappe.logger("medusa").warning(
-            f"Medusa pull_orders hit per-run cap ({_MAX_PER_RUN}); "
-            f"lower lookback_hours on Pull Sync {sync_doc.name} and re-run."
-        )
+        raise PullIncomplete(f"per-run cap of {_MAX_PER_RUN} orders reached", succeeded, failed)
 
     return (succeeded, failed)
 
@@ -191,7 +192,7 @@ def pull_customers(sync_doc) -> tuple[int, int]:
         ) from exc
 
     watermark = _watermark(sync_doc, "last_customer_pulled_at")
-    since = watermark.isoformat() if watermark else None
+    since = as_utc_iso(watermark)
 
     succeeded = 0
     failed = 0
@@ -201,6 +202,7 @@ def pull_customers(sync_doc) -> tuple[int, int]:
     session, base_url = get_medusa_session()
     try:
         while seen < _MAX_PER_RUN:
+            heartbeat(sync_doc)
             params: dict[str, Any] = {
                 "limit": _PAGE_SIZE,
                 "offset": offset,
@@ -218,7 +220,7 @@ def pull_customers(sync_doc) -> tuple[int, int]:
                     title=f"Medusa pull_customers offset {offset} failed",
                     message=str(exc),
                 )
-                break
+                raise PullIncomplete(f"customer offset {offset}: {exc}", succeeded, failed) from exc
 
             customers: list[dict[str, Any]] = result.get("customers", []) or []
             if not customers:
@@ -263,10 +265,7 @@ def pull_customers(sync_doc) -> tuple[int, int]:
             pass
 
     if seen >= _MAX_PER_RUN:
-        frappe.logger("medusa").warning(
-            f"Medusa pull_customers hit per-run cap ({_MAX_PER_RUN}); "
-            f"lower lookback_hours on Pull Sync {sync_doc.name} and re-run."
-        )
+        raise PullIncomplete(f"per-run cap of {_MAX_PER_RUN} customers reached", succeeded, failed)
 
     return (succeeded, failed)
 

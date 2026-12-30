@@ -29,7 +29,11 @@ from ecommerce_integrations.shopware6.customer import (
     get_customer_from_shopware_order,
 )
 from ecommerce_integrations.shopware6.order.delivery_handler import create_delivery_note
-from ecommerce_integrations.shopware6.order.line_item_handler import add_order_item, add_shipping_costs
+from ecommerce_integrations.shopware6.order.line_item_handler import (
+    add_order_item,
+    add_shipping_costs,
+    set_packed_item_warehouses,
+)
 from ecommerce_integrations.shopware6.order.order_mapper import (
     calculate_delivery_date,
     extract_customer_comment,
@@ -474,10 +478,13 @@ def create_sales_order(order_data: dict[str, Any]) -> str:
             # Set workflow state to Pending Approval (do NOT submit - workflow controls this)
             so.workflow_state = "Pending Approval"
             _insert_sales_order(so, desired_name)
+            if set_packed_item_warehouses(so, setting):
+                so.save(ignore_permissions=True)
             # Note: Delivery Note and Sales Invoice will be created when order is approved
         else:
             # No workflow - use original behavior (auto-submit)
             _insert_sales_order(so, desired_name)
+            set_packed_item_warehouses(so, setting)
             so.submit()
 
             # Create Delivery Note if configured and order is shipped
@@ -844,6 +851,26 @@ def _hold_cancelled_order(sales_order: str) -> None:
     so.add_comment("Comment", _("Bestellung wurde im Shop storniert. Nicht versenden, Auftrag prüfen und stornieren."))
 
 
+@temp_shopware_session
+def _fetch_order_state(client: Shopware6AdminAPIClientBase, order_id: str) -> str | None:
+    criteria = Criteria(ids=[order_id])
+    criteria.associations["stateMachineState"] = Criteria()
+    orders = client.request_post("search/order", criteria).data or []
+    return ((orders[0].get("stateMachineState") or {}).get("technicalName") if orders else None) or None
+
+
+def _still_cancelled(order_id: str) -> bool:
+    """Read the state back from Shopware: a webhook can arrive hours late, after
+    the order was reopened. If it cannot be read, trust the webhook, because
+    shipping a cancelled order is worse than holding a valid one."""
+    try:
+        state = _fetch_order_state(order_id)
+    except Exception as e:
+        get_logger().error(f"Could not read the state of order {order_id}: {e}", persist=True)
+        return True
+    return state in (None, "cancelled")
+
+
 def update_order_status(payload: dict[str, Any], request_id: str | None = None):
     """
     Handle order state change from Shopware webhook.
@@ -880,7 +907,7 @@ def update_order_status(payload: dict[str, Any], request_id: str | None = None):
 
                 # For payment state change webhook
                 data = payload.get("data", {})
-                if (data.get("state") or new_state) == "cancelled":
+                if (data.get("state") or new_state) == "cancelled" and _still_cancelled(order_id):
                     _hold_cancelled_order(sales_order)
                 payment_state = data.get("paymentState", "") or new_state
 

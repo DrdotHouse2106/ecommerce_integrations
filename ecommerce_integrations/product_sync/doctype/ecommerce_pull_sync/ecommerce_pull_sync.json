@@ -18,6 +18,7 @@
   "column_break_targets",
   "order_status_filter",
   "lookback_hours",
+  "ignore_before",
   "channels_section",
   "target_sales_channels",
   "watermarks_section",
@@ -121,6 +122,12 @@
    "description": "On the first run without a watermark, this is how far back to look. Default 7 days."
   },
   {
+   "fieldname": "ignore_before",
+   "label": "Ignore everything before",
+   "fieldtype": "Datetime",
+   "description": "Records older than this are never pulled, e.g. the go-live date when another system handled the orders before."
+  },
+  {
    "fieldname": "channels_section",
    "fieldtype": "Section Break",
    "label": "Quell-Storefronts",
@@ -219,7 +226,7 @@
    "link_fieldname": "sync"
   }
  ],
- "modified": "2026-05-18 00:00:00.000000",
+ "modified": "2026-12-30 08:30:00.000000",
  "modified_by": "Administrator",
  "module": "Product Sync",
  "name": "Ecommerce Pull Sync",

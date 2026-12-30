@@ -716,6 +716,7 @@ def process_webhook(event_type: str, data: dict[str, Any]) -> None:
     entity_id = (
         data.get("id")
         or (data.get("data") or {}).get("id")
+        or (data.get("data") or {}).get("orderId")
         or ((data.get("payload") or [{}])[0].get("primaryKey") if isinstance(data.get("payload"), list) else None)
         or "unknown"
     )

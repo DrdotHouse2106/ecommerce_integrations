@@ -25,13 +25,19 @@ from __future__ import annotations
 from typing import Any
 
 import frappe
+from frappe.utils import add_to_date, now_datetime
 
 from ecommerce_integrations.product_sync.pull_handlers._common import (
     MAX_PER_RUN as _MAX_PER_RUN,
     PAGE_SIZE as _PAGE_SIZE,
+    PullIncomplete,
+    as_utc_iso,
     existing_record_set,
+    heartbeat,
     resolve_watermark,
 )
+
+_WEBHOOK_LEAD_MINUTES = 5
 
 
 # ------------------------------------------------------------------ #
@@ -40,10 +46,10 @@ from ecommerce_integrations.product_sync.pull_handlers._common import (
 
 
 def pull_orders(sync_doc) -> tuple[int, int]:
-    """Fetch Shopware orders updated since the watermark.
+    """Fetch Shopware orders placed since the watermark.
 
     Walks ``POST /api/search/order`` paginated, filtered on
-    ``updatedAt >= watermark``. For each hit we delegate to the
+    ``orderDateTime``. For each hit we delegate to the
     existing ``create_sales_order(order_data)`` helper from
     ``shopware6.order.order_sync`` — the same code path the webhook
     and the legacy scheduled sync use, so behaviour stays consistent.
@@ -53,9 +59,10 @@ def pull_orders(sync_doc) -> tuple[int, int]:
     Update-on-status-change is deferred to Phase-8.2.
     """
     try:
-        from lib_shopware6_api_base import Criteria, RangeFilter
+        from lib_shopware6_api_base import FieldSorting, RangeFilter
 
         from ecommerce_integrations.shopware6.connection import get_shopware_client
+        from ecommerce_integrations.shopware6.constants import ORDER_SYNC_LOCK_TIMEOUT
         from ecommerce_integrations.shopware6.order.order_sync import create_sales_order
         from ecommerce_integrations.shopware6.order.scheduled_sync import (
             build_order_criteria,
@@ -66,103 +73,93 @@ def pull_orders(sync_doc) -> tuple[int, int]:
         ) from exc
 
     watermark = _watermark(sync_doc, "last_order_pulled_at")
-    since_iso = _as_shopware_iso(watermark)
+    since_iso = as_utc_iso(watermark)
+
+    # The webhook imports a new order within seconds and carries the checkout
+    # fields; the pull only picks up what it left behind.
+    until_iso = as_utc_iso(add_to_date(now_datetime(), minutes=-_WEBHOOK_LEAD_MINUTES))
 
     client = get_shopware_client()
 
     succeeded = 0
     failed = 0
-    seen = 0
+    attempted = 0
     page = 1
 
-    while seen < _MAX_PER_RUN:
-        # Reuse ``build_order_criteria`` for the association graph,
-        # then bolt on the incremental filter + pagination. Shopware's
-        # filter syntax: any of {gt,gte,lt,lte} can be combined inside
-        # one ``RangeFilter``. We use ``gte`` because the watermark
-        # itself is the cursor — overlapping by one second on retry
-        # is fine, the existing-order guard de-dupes.
-        #
-        # Cursor field is ``orderDateTime`` (the business order date)
-        # rather than ``updatedAt``. Roughly half of Shopware orders
-        # carry ``updatedAt=NULL`` because they were never touched
-        # after creation, and a ``RangeFilter`` with ``gte`` excludes
-        # NULL rows — so a watermarked pull on ``updatedAt`` silently
-        # skips every untouched order. ``orderDateTime`` is always
-        # populated and matches the "pull new orders since X"
-        # semantics the operator actually wants.
-        # TODO(phase-8.2): switch to ``gt`` once we persist watermarks
-        # at microsecond granularity to avoid the one-second overlap,
-        # and add a parallel ``updatedAt`` cursor for update-on-status
-        # so post-creation state changes flow without webhook.
+    while True:
+        heartbeat(sync_doc)
+        # Cursor field is ``orderDateTime`` (the business order date) rather
+        # than ``updatedAt``: Shopware leaves ``updatedAt`` NULL on orders
+        # never touched after creation, and a range filter drops NULL rows.
+        # Oldest first, so pages stay stable while new orders arrive.
         criteria = build_order_criteria(limit=_PAGE_SIZE)
         criteria.page = page  # type: ignore[attr-defined]
         criteria.filter.append(
-            RangeFilter(field="orderDateTime", parameters={"gte": since_iso}),
+            RangeFilter(field="orderDateTime", parameters={"gte": since_iso, "lte": until_iso}),
         )
+        criteria.sort.append(FieldSorting(field="orderDateTime", order="ASC"))
+        criteria.sort.append(FieldSorting(field="id", order="ASC"))
 
         try:
-            response = client.request_post("search/order", criteria)
+            orders: list[dict[str, Any]] = client.request_post("search/order", criteria).data or []
         except Exception as exc:  # noqa: BLE001
             frappe.log_error(
                 title=f"Shopware pull_orders page {page} failed",
-                message=str(exc),
+                message=frappe.get_traceback(),
             )
-            break
+            raise PullIncomplete(f"order page {page}: {exc}", succeeded, failed) from exc
 
-        orders: list[dict[str, Any]] = response.data or []
-        if not orders:
-            break
-
-        # Bulk-check existence: one indexed SELECT for the whole page
-        # instead of one ``frappe.db.get_value`` per order.
-        page_ids = [o.get("id") for o in orders if o.get("id")]
+        # Bulk-check existence: one SELECT for the whole page instead of one
+        # ``frappe.db.get_value`` per order.
         already_synced = existing_record_set(
-            "Sales Order", "shopware_order_id", page_ids,
+            "Sales Order", "shopware_order_id", [o.get("id") for o in orders if o.get("id")],
         )
 
         for order in orders:
-            seen += 1
             order_id = order.get("id")
             if not order_id:
                 continue
             if order_id in already_synced:
                 succeeded += 1
                 continue
+            if attempted >= _MAX_PER_RUN:
+                raise PullIncomplete(
+                    f"per-run cap of {_MAX_PER_RUN} new orders reached, next run continues",
+                    succeeded, failed,
+                )
 
-            # Skip cancelled orders — mirrors the legacy scheduled sync.
-            order_state = (order.get("stateMachineState") or {}).get(
-                "technicalName", "",
-            )
-            if order_state == "cancelled":
+            # Same lock as the webhook handler: two imports of one order would
+            # create two Sales Orders.
+            lock = frappe.cache().lock(f"shopware_sync_order_{order_id}", timeout=ORDER_SYNC_LOCK_TIMEOUT)
+            if not lock.acquire(blocking=False):
                 continue
-
+            attempted += 1
             try:
-                create_sales_order(order)
-                succeeded += 1
-            except Exception as exc:  # noqa: BLE001
+                # New snapshot, otherwise an order the webhook imported since
+                # the page was read stays invisible to the existence check.
+                frappe.db.commit()
+                # None: cancelled, or its sales channel is not imported.
+                if create_sales_order(order):
+                    succeeded += 1
+            except Exception:  # noqa: BLE001
                 failed += 1
-                # Roll back the failed transaction so the next order
-                # in the loop doesn't inherit half-applied state /
-                # held locks.
-                try:
-                    frappe.db.rollback()
-                except Exception:
-                    pass
+                # Roll back so the next order doesn't inherit half-applied
+                # state or held locks.
+                frappe.db.rollback()
                 frappe.log_error(
                     title=f"Shopware pull_orders failed for {order_id}",
-                    message=str(exc),
+                    message=frappe.get_traceback(),
                 )
+            finally:
+                try:
+                    lock.release()
+                except Exception:  # noqa: BLE001 - lock expired meanwhile
+                    pass
+            heartbeat(sync_doc)
 
         if len(orders) < _PAGE_SIZE:
             break
         page += 1
-
-    if seen >= _MAX_PER_RUN:
-        frappe.logger("shopware6").warning(
-            f"Shopware pull_orders hit per-run cap ({_MAX_PER_RUN}); "
-            f"lower lookback_hours on Pull Sync {sync_doc.name} and re-run."
-        )
 
     return (succeeded, failed)
 
@@ -194,7 +191,7 @@ def pull_customers(sync_doc) -> tuple[int, int]:
         ) from exc
 
     watermark = _watermark(sync_doc, "last_customer_pulled_at")
-    since_iso = _as_shopware_iso(watermark)
+    since_iso = as_utc_iso(watermark)
 
     client = get_shopware_client()
 
@@ -204,6 +201,7 @@ def pull_customers(sync_doc) -> tuple[int, int]:
     page = 1
 
     while seen < _MAX_PER_RUN:
+        heartbeat(sync_doc)
         criteria = _build_customer_criteria(limit=_PAGE_SIZE)
         criteria.page = page  # type: ignore[attr-defined]
         criteria.filter.append(
@@ -217,7 +215,7 @@ def pull_customers(sync_doc) -> tuple[int, int]:
                 title=f"Shopware pull_customers page {page} failed",
                 message=str(exc),
             )
-            break
+            raise PullIncomplete(f"customer page {page}: {exc}", succeeded, failed) from exc
 
         customers: list[dict[str, Any]] = response.data or []
         if not customers:
@@ -260,10 +258,7 @@ def pull_customers(sync_doc) -> tuple[int, int]:
         page += 1
 
     if seen >= _MAX_PER_RUN:
-        frappe.logger("shopware6").warning(
-            f"Shopware pull_customers hit per-run cap ({_MAX_PER_RUN}); "
-            f"lower lookback_hours on Pull Sync {sync_doc.name} and re-run."
-        )
+        raise PullIncomplete(f"per-run cap of {_MAX_PER_RUN} customers reached", succeeded, failed)
 
     return (succeeded, failed)
 
@@ -294,18 +289,3 @@ def pull_inventory(sync_doc) -> tuple[int, int]:
 def _watermark(sync_doc, field: str):
     """Thin wrapper kept for callers — delegates to the shared helper."""
     return resolve_watermark(sync_doc, field)
-
-
-def _as_shopware_iso(dt) -> str:
-    """Format a ``datetime`` the way the Shopware Admin API expects.
-
-    Shopware accepts ISO-8601 with millisecond precision and a UTC
-    suffix; the existing scheduled sync uses the same shape
-    (see ``shopware6.order.scheduled_sync.build_order_criteria``).
-    """
-    try:
-        return dt.strftime("%Y-%m-%dT%H:%M:%S.000Z")
-    except Exception:
-        # Fallback: ``datetime.isoformat`` — Shopware accepts plain ISO
-        # too, just with less interop with its own clock.
-        return str(dt)
