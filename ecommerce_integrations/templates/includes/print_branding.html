@@ -179,6 +179,17 @@ html, body { margin: 0; padding: 0; }
 {{- 0 if not doc.total_taxes_and_charges or not doc.net_total else (doc.total_taxes_and_charges / doc.net_total * 100) -}}
 {%- endmacro -%}
 
+{#-- Rate for the label of one tax row: its own, the one of the lines on the same
+     account, or computed when there is only one tax row. --#}
+{%- macro row_rate(doc, tax) -%}
+{%- set _ns = namespace(rate=tax.rate or 0) -%}
+{%- for i in doc.items if not _ns.rate -%}
+{%- set _r = (json.loads(i.item_tax_rate or "{}") or {}).get(tax.account_head) -%}
+{%- if _r is number and _r -%}{%- set _ns.rate = _r -%}{%- endif -%}
+{%- endfor -%}
+{{- _ns.rate or (fallback_rate(doc) | float if (doc.taxes | selectattr("tax_amount") | list | length) == 1 else 0) -}}
+{%- endmacro -%}
+
 {%- macro items_table_with_prices(doc, gross) -%}
 {% set _fb = fallback_rate(doc) | float %}
 <table class="items-table">
@@ -208,9 +219,9 @@ html, body { margin: 0; padding: 0; }
 {% set _s = -1 if doc.get("is_return") else 1 %}
 <table class="nd-totals">
 {% if not gross %}<tr><td>{{ _("Net Total") }}</td><td>{{ money(doc, doc.net_total * _s) }}</td></tr>
-{% for t in (doc.taxes or []) | selectattr("tax_amount") %}{% set _rate = t.rate or (fallback_rate(doc) | float if (doc.taxes | selectattr("tax_amount") | list | length) == 1 else 0) %}<tr><td>{{ _("VAT") }}{% if _rate %} {{ percent(_rate) }}{% endif %}</td><td>{{ money(doc, t.tax_amount * _s) }}</td></tr>{% endfor %}{% endif %}
+{% for t in (doc.taxes or []) | selectattr("tax_amount") %}{% set _rate = row_rate(doc, t) | float %}<tr><td>{{ _("VAT") }}{% if _rate %} {{ percent(_rate) }}{% endif %}</td><td>{{ money(doc, t.tax_amount * _s) }}</td></tr>{% endfor %}{% endif %}
 <tr class="nd-grand"><td>{{ _("Grand Total") }}</td><td>{{ money(doc, doc.grand_total * _s) }}</td></tr>
-{% if gross %}{% for t in (doc.taxes or []) | selectattr("tax_amount") %}{% set _rate = t.rate or (fallback_rate(doc) | float if (doc.taxes | selectattr("tax_amount") | list | length) == 1 else 0) %}<tr><td>{{ _("incl.") }} {{ _("VAT") }}{% if _rate %} {{ percent(_rate) }}{% endif %}</td><td>{{ money(doc, t.tax_amount * _s) }}</td></tr>{% endfor %}{% endif %}
+{% if gross %}{% for t in (doc.taxes or []) | selectattr("tax_amount") %}{% set _rate = row_rate(doc, t) | float %}<tr><td>{{ _("incl.") }} {{ _("VAT") }}{% if _rate %} {{ percent(_rate) }}{% endif %}</td><td>{{ money(doc, t.tax_amount * _s) }}</td></tr>{% endfor %}{% endif %}
 {{ paid_rows }}
 </table>
 {%- endmacro -%}
