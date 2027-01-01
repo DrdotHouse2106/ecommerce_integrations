@@ -161,6 +161,7 @@ def get_branding_for_doc(doc) -> dict:
 
 TRACKING_URL_FIELDS = ("custom_tracking_url", "vi_tracking_url")
 TRACKING_NO_FIELDS = ("custom_tracking_no", "vi_sendungsnummer", "lr_no")
+TRACKING_NOTE_FIELDS = ("custom_tracking_note", "vi_tracking_note")
 
 
 def get_shipment_info(doc) -> dict:
@@ -169,7 +170,7 @@ def get_shipment_info(doc) -> dict:
 	An empty ``delivery_note`` means the document was not shipped yet, so the
 	invoice mail stays a plain invoice mail.
 	"""
-	info = {"delivery_note": "", "tracking_no": "", "tracking_url": ""}
+	info = {"delivery_note": "", "tracking_no": "", "tracking_url": "", "tracking_note": ""}
 	if not doc or (doc.doctype == "Sales Invoice" and doc.get("is_return")):
 		return info  # a credit note is no shipment
 	if doc.doctype == "Delivery Note":
@@ -179,10 +180,11 @@ def get_shipment_info(doc) -> dict:
 	if not info["delivery_note"]:
 		return info
 	meta = frappe.get_meta("Delivery Note")
-	fields = [f for f in TRACKING_URL_FIELDS + TRACKING_NO_FIELDS if meta.has_field(f)]
+	fields = [f for f in TRACKING_URL_FIELDS + TRACKING_NO_FIELDS + TRACKING_NOTE_FIELDS if meta.has_field(f)]
 	values = (frappe.db.get_value("Delivery Note", info["delivery_note"], fields, as_dict=True) or {}) if fields else {}
 	url = next((values.get(f) for f in TRACKING_URL_FIELDS if values.get(f)), "") or ""
 	info["tracking_url"] = url if url.lower().startswith(("https://", "http://")) else ""
+	info["tracking_note"] = next((values.get(f) for f in TRACKING_NOTE_FIELDS if values.get(f)), "") or ""
 	info["tracking_no"] = next((values.get(f) for f in TRACKING_NO_FIELDS if values.get(f)), "") or ""
 	return info
 
