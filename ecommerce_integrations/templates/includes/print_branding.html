@@ -1,15 +1,17 @@
 {#
-    Shared branding & layout macros for all ecommerce Print Formats.
+    One modern layout for all ecommerce Print Formats.
 
-    Branding data (colors, logos, shop names, email account) is loaded from
-    the "Ecommerce Channel Branding" DocType — configurable via ERPNext UI,
-    not hardcoded.
+    Geometry follows DIN 5008 form B, so the recipient shows in the window of a
+    DL envelope: sheet folded once, address field 45 mm from the top, 20 mm from
+    the left. The brand color is an accent only (bars, never text), because light
+    brand colors are unreadable as text.
 
     Usage in a Print Format:
         {%- from "ecommerce_integrations/templates/includes/print_branding.html"
-            import translate_country, common_styles, render_order_document with context -%}
-        {%- set brand = frappe.call("ecommerce_integrations...get_branding",
-            channel_name=(doc.get("ecommerce_sales_channel_name") or "")) -%}
+            import common_styles, render_invoice_document with context -%}
+        {%- set brand = get_branding_for_doc(doc) -%}
+        {{ common_styles(brand) }}
+        {{ render_invoice_document(doc, brand) }}
 #}
 
 {#-- Translate English country names to German. --#}
@@ -31,393 +33,367 @@
 {{ _t }}
 {%- endmacro -%}
 
-{#-- Common CSS shared across all ecommerce print formats. Driven by brand colors. --#}
 {%- macro common_styles(brand) -%}
 <style>
+@font-face { font-family: InterVariable; font-style: normal; font-weight: 100 900; src: url("/assets/frappe/css/fonts/inter/InterVariable.woff2") format("woff2"); }
 /* Frappe v16 Chrome PDF generator parses these from a ".print-format" selector
-   and uses them as Chrome page-margins. Without this, Frappe falls back to a
-   hardcoded 15mm side margin (see frappe/utils/pdf_generator/browser.py). */
+   and uses them as Chrome page margins. All stay 0: a top margin pushes the page
+   footer off the sheet. Further pages get their top space from .nd-gap. */
 .print-format { margin-top: 0; margin-bottom: 0; margin-left: 0; margin-right: 0; }
-@page { size: A4; margin: 0; }
+@page { size: A4; }
 @media print { html, body { margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
-html, body { margin: 0; padding: 0; height: 100%; }
-.print-format-container { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1A1A1A; font-size: 9pt; line-height: 1.5; padding: 8mm 15mm 10mm 15mm; box-sizing: border-box; min-height: 100%; }
-.document-header { display: table; width: 100%; border-bottom: 3px solid {{ brand.primary_color }}; margin-bottom: 20px; padding-bottom: 12px; }
-.header-left, .header-right { display: table-cell; vertical-align: middle; }
-.header-left { width: 35%; }
-.header-right { width: 65%; text-align: right; }
-.header-logo { height: 40px; }
-.doc-title { font-size: 16pt; font-weight: 700; color: {{ brand.primary_color }}; margin: 0; }
-.doc-number { font-size: 10pt; color: #666; margin-top: 2px; }
-.price-info { font-size: 7.5pt; color: #888; margin-top: 4px; font-style: italic; }
-.paid-badge { display: inline-block; background: linear-gradient(135deg, #4CAF50 0%, #2E7D32 100%); color: white; padding: 4px 10px; font-size: 8pt; font-weight: 700; margin-top: 6px; text-transform: uppercase; }
-.address-section { display: table; width: 100%; margin-bottom: 20px; }
-.address-block { display: table-cell; width: 50%; vertical-align: top; padding-right: 15px; }
-.address-block:last-child { padding-right: 0; padding-left: 15px; }
-.address-block h4 { color: {{ brand.primary_color }}; font-size: 8pt; margin: 0 0 8px 0; border-bottom: 1px solid {{ brand.primary_color }}; padding-bottom: 4px; text-transform: uppercase; font-weight: 700; }
-.info-table td { padding: 3px 8px; font-size: 8.5pt; }
-.info-table td:first-child { font-weight: 600; color: #555; width: 140px; }
-.items-table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 8.5pt; }
-.items-table th { background-color: #F8F9FA; border-bottom: 2px solid {{ brand.primary_color }}; padding: 10px 8px; text-align: left; font-weight: 700; font-size: 7.5pt; text-transform: uppercase; }
-.items-table td { padding: 8px; border-bottom: 1px solid #E5E7EB; }
-.items-table tbody tr:nth-child(even) { background-color: #FAFAFA; }
-.text-right { text-align: right; }
-.text-center { text-align: center; }
-.totals-section { display: table; width: 100%; margin-top: 20px; }
-.totals-left { display: table-cell; width: 55%; vertical-align: top; }
-.totals-right { display: table-cell; width: 45%; vertical-align: top; }
-.totals-table { page-break-inside: avoid; width: 100%; margin-left: auto; }
-.totals-table td { padding: 5px 8px; font-size: 9pt; }
-.totals-table td:first-child { text-align: right; color: #555; }
-.totals-table td:last-child { text-align: right; }
-.total-row { border-top: 2px solid {{ brand.primary_color }}; }
-.total-row td { font-weight: 700; font-size: 11pt; color: {{ brand.primary_color }}; padding-top: 10px; }
-.tax-notice { margin: 15px 0; padding: 10px 12px; background-color: #F0F9FF; border-left: 3px solid #3B82F6; font-size: 8.5pt; page-break-inside: avoid; }
-.origin-declaration { margin: 15px 0; padding: 10px 12px; background-color: #FEF3C7; border-left: 3px solid #F59E0B; font-size: 8.5pt; page-break-inside: avoid; }
-.payment-box { background-color: #F8F9FA; border: 1px solid #E5E7EB; padding: 15px; margin: 25px 0; page-break-inside: avoid; }
-.payment-box h4 { margin: 0 0 12px 0; font-size: 10pt; font-weight: 700; }
-.payment-box.paid { background-color: #ECFDF5; border-color: #10B981; }
-.payment-box.paid h4 { color: #059669; }
-.payment-box.pending { background-color: #FFFBEB; border-color: #F59E0B; }
-.payment-box.pending h4 { color: #D97706; }
-.payment-box.invoice { background-color: #FFF7ED; border-color: #EA580C; }
-.payment-box.invoice h4 { color: #C2410C; }
-.payment-content { display: table; width: 100%; }
-.payment-details { display: table-cell; vertical-align: top; }
-.payment-qr { display: table-cell; width: 130px; vertical-align: top; text-align: center; padding-left: 15px; }
-.payment-qr img { max-width: 110px; height: auto; }
-.payment-qr p { font-size: 7pt; color: #666; margin: 5px 0 0 0; }
-.bank-grid { display: table; width: 100%; font-size: 9pt; }
-.bank-row { display: table-row; }
-.bank-label, .bank-value { display: table-cell; padding: 3px 0; }
-.bank-label { font-weight: 600; color: #555; width: 130px; }
-.bank-value.highlight { color: {{ brand.primary_color }}; font-weight: 700; }
-.due-date-highlight { background-color: #FEF3C7; padding: 8px 12px; margin-top: 12px; border-radius: 4px; font-weight: 600; }
+html, body { margin: 0; padding: 0; }
+.print-format-container { font-family: "InterVariable", "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1f2328; font-size: 9pt; line-height: 1.5; padding: 12mm 20mm 0 20mm; box-sizing: border-box; font-variant-numeric: tabular-nums; }
+.print-format-container p { margin: 0; }
+.print-format-container table { border-collapse: collapse; margin: 0; }
+.print-format-container td, .print-format-container th { border: 0; vertical-align: top; }
+.nd-head { display: table; width: 100%; height: 31mm; }
+.nd-logo, .nd-title { display: table-cell; vertical-align: top; }
+.nd-title { text-align: right; }
+.nd-logo img { max-height: 13mm; max-width: 75mm; }
+.nd-bar { display: inline-block; width: 14mm; height: 1.2mm; background: {{ brand.primary_color }}; border-radius: 1mm; }
+.nd-title h1 { font-size: 19pt; font-weight: 600; letter-spacing: -0.3pt; line-height: 1.15; margin: 1.5mm 0 0.5mm 0; color: #1f2328; }
+.nd-title .nd-no { font-size: 10.5pt; color: #6b7280; }
+.nd-pill { display: inline-block; margin-right: 2.5mm; padding: 0.3mm 2.6mm; border-radius: 4mm; background: #e7f6ec; color: #1a7f37; font-size: 8pt; font-weight: 600; }
+.nd-top { display: table; width: 100%; height: 47mm; }
+.nd-window, .nd-info { display: table-cell; vertical-align: top; }
+.nd-window { width: 92mm; }
+.nd-sender { font-size: 6.5pt; color: #6b7280; margin: 2mm 0 2.5mm 0 !important; }
+.nd-recipient { font-size: 10.5pt; line-height: 1.45; }
+.nd-info table { width: 100%; }
+.nd-info td { padding: 0.7mm 0; font-size: 8.5pt; }
+.nd-info td:first-child { color: #6b7280; white-space: nowrap; padding-right: 4mm; }
+.nd-info td:last-child { text-align: right; font-weight: 500; }
+.nd-intro { margin: 0 0 4mm 0 !important; font-size: 10pt; }
+.nd-box { margin: 0 0 5mm 0; padding: 3mm 4mm; background: #f6f7f8; border-radius: 2mm; font-size: 8.5pt; page-break-inside: avoid; }
+.nd-box b { font-weight: 600; }
+.nd-label { color: #6b7280; }
+.items-table { width: 100%; font-size: 8.8pt; }
+.items-table thead { display: table-header-group; }
+.items-table { margin-top: -10mm !important; }
+.items-table .nd-gap th { height: 10mm; padding: 0; border: 0 !important; }
+.items-table tr { page-break-inside: avoid; }
+.items-table th { padding: 0 2mm 1.8mm 2mm; text-align: left; font-weight: 500; font-size: 7.8pt; color: #6b7280; border-bottom: 0.5mm solid {{ brand.primary_color }} !important; background: none !important; white-space: nowrap; }
+.items-table td { padding: 2.6mm 2mm; border-bottom: 0.25mm solid #e5e7eb !important; }
+.items-table th:first-child, .items-table td:first-child { padding-left: 0; }
+.items-table th:last-child, .items-table td:last-child { padding-right: 0; }
+.nd-name { font-weight: 600; }
+.nd-sub { color: #6b7280; font-size: 7.8pt; }
+.text-right { text-align: right !important; white-space: nowrap; }
+.text-center { text-align: center !important; white-space: nowrap; }
+.nd-totals { width: 82mm; margin: 5mm 0 0 auto !important; page-break-inside: avoid; }
+.nd-totals td { padding: 1mm 0; }
+.nd-totals td:first-child { color: #6b7280; }
+.nd-totals td:last-child { text-align: right; white-space: nowrap; }
+.nd-totals .nd-grand td { padding-top: 2.5mm; border-top: 0.5mm solid {{ brand.primary_color }} !important; color: #1f2328; font-size: 13pt; font-weight: 650; }
+.nd-pay { display: table; width: 100%; box-sizing: border-box; margin: 8mm 0 0 0; padding: 4mm 5mm; background: #f6f7f8; border-radius: 2mm; page-break-inside: avoid; }
+.nd-pay-text, .nd-pay-qr { display: table-cell; vertical-align: top; }
+.nd-pay-qr { width: 30mm; text-align: center; font-size: 7pt; color: #6b7280; }
+.nd-pay-qr img { width: 25mm; height: 25mm; }
+.nd-pay h4 { margin: 0 0 1.5mm 0; font-size: 10pt; font-weight: 600; color: #1f2328; }
+.nd-pay td { padding: 0.5mm 6mm 0.5mm 0; font-size: 8.8pt; }
+.nd-pay.paid { background: #e7f6ec; }
+.nd-pay.paid h4 { color: #1a7f37; }
+.nd-note { margin-top: 5mm; font-size: 8.3pt; color: #4b5563; page-break-inside: avoid; }
+.nd-legal { margin-top: 7mm; font-size: 7.5pt; color: #6b7280; }
+.nd-legal a { color: #6b7280; }
+.nd-check { display: inline-block; width: 4.5mm; height: 4.5mm; border: 0.4mm solid #1f2328; border-radius: 0.8mm; }
+.nd-ship { font-size: 15pt; font-weight: 650; line-height: 1.25; }
+.nd-bin { font-size: 11pt; font-weight: 650; white-space: nowrap; }
+/* kept for custom formats built on the old class names */
+.document-header { display: table; width: 100%; margin-bottom: 6mm; }
+.header-left, .header-right { display: table-cell; vertical-align: top; }
+.header-right { text-align: right; }
+.header-logo { max-height: 13mm; }
+.doc-title { font-size: 19pt; font-weight: 600; margin: 0; }
+.doc-number { font-size: 10.5pt; color: #6b7280; }
+.info-table td { padding: 0.7mm 4mm 0.7mm 0; font-size: 8.5pt; }
+.info-table td:first-child { color: #6b7280; }
 </style>
 {%- endmacro -%}
 
-{#-- Header section: logo + document title + paid badge. --#}
-{%- macro document_header(doc, brand, title, is_paid, payment_mode, is_tax_exempt, is_private) -%}
-<div class="document-header">
-  <div class="header-left">
-    {% if brand.logo %}<img src="{{ brand.logo }}" class="header-logo" alt="{{ brand.display_name }}">{% endif %}
-  </div>
-  <div class="header-right">
-    <h1 class="doc-title">{{ title | upper }}</h1>
-    <p class="doc-number">{{ doc.name | e }}</p>
-    <p class="price-info">{% if is_tax_exempt %}{{ _("All prices excl. VAT (tax-exempt delivery)") }}{% elif is_private %}{{ _("All prices incl. VAT") }}{% else %}{{ _("All prices excl. VAT") }}{% endif %}</p>
-    {% if is_paid %}<div class="paid-badge"><svg width="11" height="11" viewBox="0 0 16 16" style="vertical-align:-1px;margin-right:3px" xmlns="http://www.w3.org/2000/svg"><path d="M13.5 4.5l-7 7-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>{{ _("Paid") }}{% if payment_mode %} {{ _("via") }} {{ payment_mode }}{% endif %}</div>{% endif %}
-  </div>
+
+{#-- Name for an address: titles that are only a number (customer no. from a data
+     import) are no name, the customer's name is used then. --#}
+{%- macro recipient_name(address_title, fallback) -%}
+{%- set _t = (address_title or "") | trim -%}
+{{- (fallback if (not _t or _t.isdigit()) else _t) | e -}}
+{%- endmacro -%}
+
+{#-- Address display (HTML or text) as clean lines; the home country is left out,
+     other countries are translated. --#}
+{%- macro address_lines(display, company) -%}
+{%- set _home = frappe.db.get_value("Company", company, "country") or "" -%}
+{%- set _home_de = translate_country(_home) | trim -%}
+{%- for _raw in ((display or "") | replace("<br/>", "\n") | replace("<br />", "\n") | replace("<br>", "\n")).split("\n") -%}
+{%- set _l = _raw | striptags | trim -%}
+{%- if _l and _l | upper not in [_home | upper, _home_de | upper] -%}
+{%- set _c = frappe.db.get_value("Country", _l | title, "name") if loop.last or loop.revindex <= 2 else None -%}
+<br>{{ (translate_country(_c) | trim if _c else _l) | e }}
+{%- endif -%}
+{%- endfor -%}
+{%- endmacro -%}
+
+{%- macro sender_line(doc, brand) -%}
+{%- set _a = frappe.db.get_value("Dynamic Link", {"link_doctype": "Company", "link_name": doc.company, "parenttype": "Address"}, "parent") -%}
+{%- set _a = frappe.db.get_value("Address", _a, ["address_line1", "pincode", "city"], as_dict=True) if _a else None -%}
+{{ (brand.display_name or doc.company) | e }}{% if _a %} · {{ _a.address_line1 | e }} · {{ _a.pincode | e }} {{ _a.city | e }}{% endif %}
+{%- endmacro -%}
+
+{%- macro date(value) -%}{{ frappe.utils.formatdate(value, "dd.MM.yyyy") if value else "" }}{%- endmacro -%}
+{%- macro percent(value) -%}{{ ("%g" | format((value or 0) | round(0) if ((value or 0) - ((value or 0) | round(0))) | abs < 0.3 else (value or 0) | round(1))) | replace(".", ",") }} %{%- endmacro -%}
+{%- macro number(value) -%}{{ ("%g" | format(value or 0)) | replace(".", ",") }}{%- endmacro -%}
+{%- macro money(doc, value) -%}{{ frappe.format_value(value or 0, {"fieldtype": "Currency", "options": doc.currency}) }}{%- endmacro -%}
+{%- macro row(label, value, strong=False) -%}{% if value %}<tr><td>{{ label }}</td><td>{% if strong %}<strong>{{ value }}</strong>{% else %}{{ value }}{% endif %}</td></tr>{% endif %}{%- endmacro -%}
+
+{%- macro document_head(doc, brand, title, pill="", note="") -%}
+<div class="nd-head">
+  <div class="nd-logo">{% if brand.logo %}<img src="{{ brand.logo }}" alt="{{ brand.display_name | e }}">{% endif %}</div>
+  <div class="nd-title"><span class="nd-bar"></span><h1>{{ title | e }}</h1><div class="nd-no">{% if pill %}<span class="nd-pill">{{ pill }}</span>{% endif %}{{ doc.name | e }}</div></div>
 </div>
 {%- endmacro -%}
 
-{#-- Payment box: paid / prepayment (with EPC QR) / invoice. --#}
-{%- macro payment_box(doc, brand, is_paid, payment_mode, is_invoice, company_doc, default_bank, bic) -%}
-{% if is_paid %}
-<div class="payment-box paid"><h4><svg width="11" height="11" viewBox="0 0 16 16" style="vertical-align:-1px;margin-right:3px" xmlns="http://www.w3.org/2000/svg"><path d="M13.5 4.5l-7 7-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>{{ _("Payment Received") }}</h4><p style="margin: 0;">{{ _("Thank you! The payment of {0} via {1} has been processed successfully.").format(doc.get_formatted("grand_total"), payment_mode) }}</p></div>
-{% elif payment_mode == "Vorkasse" %}
-{% set epc_data = "BCD\n002\n1\nSCT\n" ~ bic ~ "\n" ~ (brand.bank_account_holder or company_doc.company_name) ~ "\n" ~ default_bank.iban ~ "\nEUR" ~ ("%.2f"|format(doc.grand_total)) ~ "\n\n\n" ~ doc.name %}
-<div class="payment-box pending"><h4>{{ _("Payment Method") }}: {{ _("Prepayment") }}</h4><div class="payment-content"><div class="payment-details"><p style="margin-bottom: 10px;">{{ _("Please transfer the amount to the following account") }}:</p><div class="bank-grid"><div class="bank-row"><span class="bank-label">{{ _("Account Holder") }}:</span><span class="bank-value">{{ brand.bank_account_holder or company_doc.company_name }}</span></div><div class="bank-row"><span class="bank-label">IBAN:</span><span class="bank-value highlight">{{ default_bank.iban }}</span></div><div class="bank-row"><span class="bank-label">BIC:</span><span class="bank-value">{{ bic }}</span></div><div class="bank-row"><span class="bank-label">{{ _("Purpose") }}:</span><span class="bank-value highlight">{{ doc.name | e }}</span></div></div></div>{% if default_bank.iban %}<div class="payment-qr"><img src="{{ get_qr_code(epc_data) }}" alt="EPC QR-Code"><p>{{ _("Scan QR code to pay") }}</p></div>{% endif %}</div></div>
-{% elif is_invoice %}
-<div class="payment-box invoice"><h4>{{ _("Payment Method") }}: {{ _("Purchase on Account") }}</h4><p style="margin: 0;">{{ _("You have selected purchase on account. You will receive the invoice with payment information after shipment of your order.") }}</p></div>
-{% endif %}
+{#-- Head, window address and info block. --#}
+{%- macro letter_top(doc, brand, title, name, display, info, pill="", extra="") -%}
+{{ document_head(doc, brand, title, pill) }}
+<div class="nd-top">
+  <div class="nd-window"><p class="nd-sender">{{ sender_line(doc, brand) }}</p><div class="nd-recipient"><strong>{{ name }}</strong>{{ address_lines(display, doc.company) }}{{ extra }}</div></div>
+  <div class="nd-info"><table>{{ info }}</table></div>
+</div>
 {%- endmacro -%}
 
-{#-- Totals block: handles private/business/tax-exempt variants. --#}
-{%- macro totals_block(doc, is_private, is_tax_exempt, tax_rate) -%}
-<div class="totals-section"><div class="totals-left"></div><div class="totals-right"><table class="totals-table">
-{% if is_private and not is_tax_exempt %}
-<tr><td>{{ _("Subtotal") }}:</td><td>{{ doc.get_formatted("grand_total") }}</td></tr>
-<tr><td style="font-size: 8pt;">{{ _("incl. VAT") }} ({{ "%.0f"|format(tax_rate) }}%):</td><td style="font-size: 8pt;">{{ doc.get_formatted("total_taxes_and_charges") }}</td></tr>
-<tr class="total-row"><td>{{ _("Grand Total") }}:</td><td>{{ doc.get_formatted("grand_total") }}</td></tr>
-{% elif is_tax_exempt %}
-<tr><td>{{ _("Net Total") }}:</td><td>{{ doc.get_formatted("net_total") }}</td></tr>
-<tr class="total-row"><td>{{ _("Grand Total") }}:</td><td>{{ doc.get_formatted("grand_total") }}</td></tr>
-{% else %}
-<tr><td>{{ _("Net Total") }}:</td><td>{{ doc.get_formatted("net_total") }}</td></tr>
-{% for tax in doc.taxes %}{% set tax_desc = tax.description|replace("VAT", _("VAT")) %}<tr><td>{{ tax_desc }}:</td><td>{{ tax.get_formatted("tax_amount") }}</td></tr>{% endfor %}
-<tr class="total-row"><td>{{ _("Grand Total") }}:</td><td>{{ doc.get_formatted("grand_total") }}</td></tr>
-{% endif %}
-</table></div></div>
+{#-- Tax rate of one line. Rates can sit on the line (item tax template), on the
+     document's tax rows, or only as an amount (imported documents). --#}
+{%- macro line_rate(doc, item, fallback) -%}
+{%- set _map = json.loads(item.item_tax_rate or "{}") or {} -%}
+{%- set _ns = namespace(rate=0, found=False) -%}
+{%- for t in doc.taxes or [] if t.charge_type != "Actual" -%}
+{%- set _r = _map.get(t.account_head) -%}
+{%- if _r is number -%}{%- set _ns.rate = _ns.rate + _r -%}{%- set _ns.found = True -%}
+{%- elif _r is none and not _map -%}{%- set _ns.rate = _ns.rate + (t.rate or 0) -%}{%- set _ns.found = True -%}{%- endif -%}
+{%- endfor -%}
+{{- _ns.rate if _ns.found else fallback -}}
 {%- endmacro -%}
 
-{#-- Items table for Sales Order / Sales Invoice (with prices). --#}
-{%- macro items_table_with_prices(doc, is_private, is_tax_exempt, tax_rate, tax_included) -%}
+{%- macro fallback_rate(doc) -%}
+{{- 0 if not doc.total_taxes_and_charges or not doc.net_total else (doc.total_taxes_and_charges / doc.net_total * 100) -}}
+{%- endmacro -%}
+
+{%- macro items_table_with_prices(doc, gross) -%}
+{% set _fb = fallback_rate(doc) | float %}
 <table class="items-table">
-<thead><tr>
-  <th style="width: 12%;">{{ _("Item No.") }}</th>
-  <th style="width: 40%;">{{ _("Description") }}</th>
-  <th style="width: 10%;" class="text-center">{{ _("Qty") }}</th>
-  <th style="width: 14%;" class="text-right">{{ _("Unit Price") }}</th>
-  <th style="width: 8%;" class="text-right">{{ _("VAT") }}</th>
-  <th style="width: 16%;" class="text-right">{{ _("Total") }}</th>
-</tr></thead>
+<thead><tr class="nd-gap"><th colspan="6"></th></tr><tr><th style="width: 8mm;">{{ _("Pos.") }}</th><th>{{ _("Item") }}</th><th class="text-right">{{ _("Qty") }}</th><th class="text-right">{{ _("Unit Price") }}</th><th class="text-right">{{ _("VAT") }}</th><th class="text-right">{{ _("Total") }}</th></tr></thead>
 <tbody>
 {% for item in doc.items %}
-{% if is_private %}{% if tax_included %}{% set display_rate = item.rate %}{% set display_amount = item.amount %}{% else %}{% set display_rate = item.rate * (1 + tax_rate / 100) %}{% set display_amount = item.amount * (1 + tax_rate / 100) %}{% endif %}{% else %}{% set display_rate = item.net_rate if item.net_rate else item.rate %}{% set display_amount = item.net_amount if item.net_amount else item.amount %}{% endif %}
+{% set _rate = line_rate(doc, item, _fb) | float %}
+{% set _net = item.net_amount if item.net_amount is not none else item.amount %}
+{% set _incl = doc.taxes and doc.taxes[0].included_in_print_rate %}
+{% if gross %}{% set _amount = item.amount if _incl else _net * (1 + _rate / 100) %}{% else %}{% set _amount = _net %}{% endif %}
 <tr>
-  <td>{{ item.item_code | e }}</td>
-  <td><strong>{{ item.item_name | e }}</strong></td>
-  <td class="text-center">{{ ("%g"|format(item.qty))|replace(".", ",") }} {{ _(item.uom) }}</td>
-  <td class="text-right">{{ frappe.format_value(display_rate, {"fieldtype": "Currency", "options": doc.currency}) }}</td>
-  <td class="text-right">{% if is_tax_exempt %}0%{% else %}{{ "%.0f"|format(tax_rate) }}%{% endif %}</td>
-  <td class="text-right"><strong>{{ frappe.format_value(display_amount, {"fieldtype": "Currency", "options": doc.currency}) }}</strong></td>
+  <td class="nd-sub">{{ loop.index }}</td>
+  <td><span class="nd-name">{{ item.item_name | e }}</span>
+  {%- set _desc = (item.description or "") | striptags | trim -%}
+  {%- if item.item_code == "FREITEXT" and _desc and _desc != item.item_name %}<br>{{ _desc | e }}{% endif -%}
+  {%- if item.item_code != "FREITEXT" %}<br><span class="nd-sub">{{ _("Item No.") }} {{ item.item_code | e }}{% if item.get("supplier_part_no") and item.supplier_part_no != item.item_code %} · {{ _("Your Item No.") }} <b>{{ item.supplier_part_no | e }}</b>{% endif %}</span>{% endif %}</td>
+  <td class="text-right">{{ number(item.qty | abs if doc.get("is_return") else item.qty) }} {{ _(item.uom) }}</td>
+  <td class="text-right">{{ money(doc, (_amount / item.qty) if item.qty else 0) }}</td>
+  <td class="text-right">{{ percent(_rate) }}</td>
+  <td class="text-right"><strong>{{ money(doc, -_amount if doc.get("is_return") else _amount) }}</strong></td>
 </tr>
 {% endfor %}
-</tbody>
+</tbody></table>
+{%- endmacro -%}
+
+{%- macro totals_block(doc, gross, paid_rows="") -%}
+{% set _s = -1 if doc.get("is_return") else 1 %}
+<table class="nd-totals">
+{% if not gross %}<tr><td>{{ _("Net Total") }}</td><td>{{ money(doc, doc.net_total * _s) }}</td></tr>
+{% for t in (doc.taxes or []) | selectattr("tax_amount") %}{% set _rate = t.rate or (fallback_rate(doc) | float if (doc.taxes | selectattr("tax_amount") | list | length) == 1 else 0) %}<tr><td>{{ _("VAT") }}{% if _rate %} {{ percent(_rate) }}{% endif %}</td><td>{{ money(doc, t.tax_amount * _s) }}</td></tr>{% endfor %}{% endif %}
+<tr class="nd-grand"><td>{{ _("Grand Total") }}</td><td>{{ money(doc, doc.grand_total * _s) }}</td></tr>
+{% if gross %}{% for t in (doc.taxes or []) | selectattr("tax_amount") %}{% set _rate = t.rate or (fallback_rate(doc) | float if (doc.taxes | selectattr("tax_amount") | list | length) == 1 else 0) %}<tr><td>{{ _("incl.") }} {{ _("VAT") }}{% if _rate %} {{ percent(_rate) }}{% endif %}</td><td>{{ money(doc, t.tax_amount * _s) }}</td></tr>{% endfor %}{% endif %}
+{{ paid_rows }}
 </table>
 {%- endmacro -%}
 
-{#-- Invoice details block (Sales Invoice equivalent of the Order Details info table). --#}
-{%- macro invoice_details_block(doc, brand, is_paid) -%}
-<div class="address-block">
-  <h4>{{ _("Credit Note Details") if doc.is_return else _("Invoice Details") }}</h4>
-  <table class="info-table">
-    <tr><td>{{ _("Customer No.") }}:</td><td>{{ doc.customer | e }}</td></tr>
-    <tr><td>{{ _("Credit Note No.") if doc.is_return else _("Invoice No.") }}:</td><td><strong>{{ doc.name | e }}</strong></td></tr>
-    <tr><td>{{ _("Credit Note Date") if doc.is_return else _("Invoice Date") }}:</td><td>{{ frappe.utils.formatdate(doc.posting_date, "long") }}</td></tr>
-    {% if doc.is_return and doc.return_against %}<tr><td>{{ _("For Invoice") }}:</td><td>{{ doc.return_against | e }}</td></tr>{% endif %}
-    {% if doc.get("from_date") and doc.get("to_date") %}<tr><td>{{ _("Service Period") }}:</td><td>{{ frappe.utils.formatdate(doc.from_date) }} – {{ frappe.utils.formatdate(doc.to_date) }}</td></tr>{% endif %}
-    {% if not is_paid and doc.due_date %}
-    <tr class="highlight"><td>{{ _("Due Date") }}:</td><td><strong style="color: {{ brand.primary_color }};">{{ frappe.utils.formatdate(doc.due_date, "long") }}</strong></td></tr>
-    {% endif %}
-    {% if doc.get("shopware_order_number") %}<tr><td>{{ _("Shop Order No.") }}:</td><td><strong>{{ doc.shopware_order_number | e }}</strong></td></tr>{% endif %}
-    {% if doc.po_no %}<tr><td>{{ _("Your Order No.") }}:</td><td><strong>{{ doc.po_no | e }}</strong></td></tr>{% endif %}
-  </table>
-</div>
+{%- macro bank_table(doc, brand, company_doc, default_bank) -%}
+<table><tr><td class="nd-label">{{ _("Account Holder") }}</td><td>{{ (brand.bank_account_holder or company_doc.company_name) | e }}</td></tr>
+<tr><td class="nd-label">IBAN</td><td><strong>{{ (default_bank.iban or "") | e }}</strong></td></tr>
+<tr><td class="nd-label">BIC</td><td>{{ (default_bank.bic or "") | e }}</td></tr>
+<tr><td class="nd-label">{{ _("Purpose") }}</td><td><strong>{{ doc.name | e }}</strong></td></tr></table>
 {%- endmacro -%}
 
-
-{#-- Outstanding amount rows for invoices that have been partially paid. --#}
-{%- macro outstanding_rows(doc, brand) -%}
-{% if doc.outstanding_amount and doc.outstanding_amount > 0 and doc.outstanding_amount != doc.grand_total %}
-<tr><td style="color: #666; font-size: 8pt;">{{ _("Already paid") }}:</td><td style="color: #666; font-size: 8pt;">{{ frappe.format_value(doc.grand_total - doc.outstanding_amount, {"fieldtype": "Currency", "options": doc.currency}) }}</td></tr>
-<tr><td><strong>{{ _("Outstanding Amount") }}:</strong></td><td><strong style="color: {{ brand.primary_color }};">{{ doc.get_formatted("outstanding_amount") }}</strong></td></tr>
+{%- macro epc_qr(doc, company_doc, default_bank, brand) -%}
+{% set amount = (doc.outstanding_amount if doc.docstatus == 1 and doc.doctype == "Sales Invoice" else doc.grand_total) or 0 %}
+{% if default_bank.iban and amount > 0 and not doc.get("is_return") and doc.currency == "EUR" %}
+{% set epc_data = "BCD\n002\n1\nSCT\n" ~ (default_bank.bic or "") ~ "\n" ~ (brand.bank_account_holder or company_doc.company_name)[:70] ~ "\n" ~ default_bank.iban|replace(" ", "") ~ "\nEUR" ~ ("%.2f"|format(amount)) ~ "\n\n\n" ~ doc.name %}
+<div class="nd-pay-qr"><img src="{{ get_qr_code(epc_data) }}" alt="GiroCode"><br>{{ _("Scan QR code to pay") }}</div>
 {% endif %}
 {%- endmacro -%}
 
-
-{#-- Invoice payment box: paid / prepayment / invoice (Auf Rechnung) with due date.
-     Differs slightly from the order payment_box: invoice variant always shows
-     bank info + due date, even when the customer wasn't on Vorkasse. --#}
-{#-- GiroCode (EPC QR) for the amount still open: draft = grand total, submitted =
-     outstanding amount. Nothing for credit notes, paid invoices or non-EUR. --#}
-{%- macro epc_qr(doc, company_doc, default_bank, bic, brand) -%}
-{% set amount = (doc.outstanding_amount if doc.docstatus == 1 else doc.grand_total) or 0 %}
-{% if default_bank.iban and amount > 0 and not doc.is_return and doc.currency == "EUR" %}
-{% set epc_data = "BCD\n002\n1\nSCT\n" ~ (bic or "") ~ "\n" ~ (brand.bank_account_holder or company_doc.company_name)[:70] ~ "\n" ~ default_bank.iban|replace(" ", "") ~ "\nEUR" ~ ("%.2f"|format(amount)) ~ "\n\n\n" ~ doc.name %}
-<div class="payment-qr"><img src="{{ get_qr_code(epc_data) }}" alt="GiroCode"><p>{{ _("Scan QR code to pay") }}</p></div>
+{#-- Payment box: credit note / paid / prepayment / invoice with due date. --#}
+{%- macro payment_box(doc, brand, pay, company_doc, default_bank) -%}
+{% if doc.get("is_return") %}
+<div class="nd-pay"><div class="nd-pay-text"><h4>{{ _("Credit") }}</h4>{{ _("We will refund {0} to you.").format(money(doc, -doc.grand_total)) }}</div></div>
+{% elif pay.is_paid %}
+<div class="nd-pay paid"><div class="nd-pay-text"><h4>{{ _("Payment Received") }}</h4>{% if pay.payment_mode %}{{ _("Thank you! The payment of {0} via {1} has been processed successfully.").format(money(doc, doc.grand_total), pay.payment_mode) }}{% else %}{{ _("Thank you! We have received your payment of {0}.").format(money(doc, doc.grand_total)) }}{% endif %}</div></div>
+{% elif default_bank.iban and (doc.doctype == "Sales Invoice" or pay.payment_mode == "Vorkasse") %}
+<div class="nd-pay"><div class="nd-pay-text"><h4>{{ _("Prepayment") if pay.payment_mode == "Vorkasse" else _("Payment Information") }}</h4>
+<p style="margin-bottom: 2mm;">{% if doc.get("due_date") and pay.payment_mode != "Vorkasse" %}{{ _("Please transfer the amount by {0}.").format(date(doc.due_date)) }}{% else %}{{ _("Please transfer the amount to the following account") }}:{% endif %}</p>
+{{ bank_table(doc, brand, company_doc, default_bank) }}</div>{{ epc_qr(doc, company_doc, default_bank, brand) }}</div>
 {% endif %}
 {%- endmacro -%}
 
-{%- macro invoice_payment_box(doc, brand, payment_mode, is_paid, company_doc, default_bank, bic) -%}
-{% if is_paid %}
-<div class="payment-box paid"><h4><svg width="11" height="11" viewBox="0 0 16 16" style="vertical-align:-1px;margin-right:3px" xmlns="http://www.w3.org/2000/svg"><path d="M13.5 4.5l-7 7-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>{{ _("Payment Received") }}</h4><p style="margin: 0;">{{ _("Thank you! The payment of {0} via {1} has been processed successfully.").format(doc.get_formatted("grand_total"), payment_mode) }}</p></div>
-{% elif payment_mode == "Vorkasse" %}
-<div class="payment-box pending"><h4>{{ _("Payment Method") }}: {{ _("Prepayment") }}</h4><div class="payment-content"><div class="payment-details"><p style="margin-bottom: 10px;">{{ _("Please transfer the amount to the following account") }}:</p><div class="bank-grid"><div class="bank-row"><span class="bank-label">{{ _("Account Holder") }}:</span><span class="bank-value">{{ brand.bank_account_holder or company_doc.company_name }}</span></div><div class="bank-row"><span class="bank-label">IBAN:</span><span class="bank-value highlight">{{ default_bank.iban }}</span></div><div class="bank-row"><span class="bank-label">BIC:</span><span class="bank-value">{{ bic }}</span></div><div class="bank-row"><span class="bank-label">{{ _("Purpose") }}:</span><span class="bank-value highlight">{{ doc.name | e }}</span></div></div></div>{{ epc_qr(doc, company_doc, default_bank, bic, brand) }}</div></div>
-{% else %}
-<div class="payment-box invoice"><h4>{{ _("Payment Information") }}</h4><div class="payment-content"><div class="payment-details"><p style="margin-bottom: 10px;">{% if doc.due_date %}{{ _("Please transfer the amount by") }} <strong style="color: {{ brand.primary_color }};">{{ frappe.utils.formatdate(doc.due_date, "long") }}</strong>{% else %}{{ _("Please transfer the amount to the following account") }}{% endif %}:</p><div class="bank-grid"><div class="bank-row"><span class="bank-label">{{ _("Account Holder") }}:</span><span class="bank-value">{{ brand.bank_account_holder or company_doc.company_name }}</span></div><div class="bank-row"><span class="bank-label">IBAN:</span><span class="bank-value highlight">{{ default_bank.iban }}</span></div><div class="bank-row"><span class="bank-label">BIC:</span><span class="bank-value">{{ bic }}</span></div><div class="bank-row"><span class="bank-label">{{ _("Purpose") }}:</span><span class="bank-value highlight">{{ doc.name | e }}</span></div></div></div>{{ epc_qr(doc, company_doc, default_bank, bic, brand) }}</div></div>
-{% endif %}
+{%- macro notes_block(doc, brand, country=None) -%}
+{% if doc.get("tax_exemption_reason") %}<div class="nd-note">{{ _(doc.tax_exemption_reason) }}</div>{% endif %}
+{% if country == "Switzerland" %}<div class="nd-note"><strong>{{ _("Origin Declaration") }}:</strong> {{ _("The exporter of the products covered by this document declares that, except where otherwise clearly indicated, these products are of EEC preferential origin.") }}</div>{% endif %}
+{% if doc.get("terms") %}<div class="nd-note">{{ doc.terms }}</div>{% endif %}
+{%- endmacro -%}
+
+{%- macro legal_links(brand) -%}
+{% if brand.privacy_policy_url or brand.terms_url %}<div class="nd-legal">{% if brand.terms_url %}<a href="{{ brand.terms_url }}">{{ _("Terms and Conditions") }}</a>{% endif %}{% if brand.privacy_policy_url and brand.terms_url %} · {% endif %}{% if brand.privacy_policy_url %}<a href="{{ brand.privacy_policy_url }}">{{ _("Privacy Policy") }}</a>{% endif %}</div>{% endif %}
+{%- endmacro -%}
+
+{%- macro page_footer() -%}
+<div id="footer-html" style="padding-bottom:8mm">{{ footer or "" }}</div>
+{%- endmacro -%}
+
+{#-- "Lieferung an …", only when it differs from the address in the window. --#}
+{%- macro ship_to_box(doc) -%}
+{% if doc.get("shipping_address_name") and doc.shipping_address_name != doc.customer_address %}
+{% set _s = frappe.db.get_value("Address", doc.shipping_address_name, ["address_title", "address_line1", "address_line2", "pincode", "city", "country"], as_dict=True) %}
+{% set _b = frappe.db.get_value("Address", doc.customer_address, ["address_line1", "pincode"], as_dict=True) if doc.customer_address else None %}
+{% if _s and not (_b and _b.address_line1 == _s.address_line1 and _b.pincode == _s.pincode) %}
+<div class="nd-box"><span class="nd-label">{{ _("Delivery to") }}</span> &nbsp; <b>{{ recipient_name(_s.address_title, doc.customer_name) }}</b>, {{ _s.address_line1 | e }}{% if _s.address_line2 %}, {{ _s.address_line2 | e }}{% endif %}, {{ _s.pincode | e }} {{ _s.city | e }}{% if _s.country != frappe.db.get_value("Company", doc.company, "country") %}, {{ translate_country(_s.country) }}{% endif %}</div>
+{% endif %}{% endif %}
+{%- endmacro -%}
+
+{%- macro is_gross(doc, party) -%}
+{{- 1 if frappe.db.get_value("Customer", party, "customer_type") == "Individual" else 0 -}}
 {%- endmacro -%}
 
 
-{#-- Full Sales Invoice document body. Pulls payment context from the linked
-     Sales Order (for online-paid orders the badge shows; for invoice/Vorkasse
-     the bottom box shows bank info). All channel-specific texts/colors/logo
-     come from the Ecommerce Channel Branding doctype. --#}
 {%- macro render_invoice_document(doc, brand) -%}
 {% set company_doc = frappe.get_doc("Company", doc.company) %}
-{% set default_bank = get_default_bank_info(doc.company) %}
-{% set bic = default_bank.bic %}
-{% set pay_ctx = get_invoice_payment_context(doc) %}
-{% set payment_mode = pay_ctx.payment_mode %}
-{% set is_paid = pay_ctx.is_paid %}
-{% set customer_doc = frappe.get_doc("Customer", doc.customer) %}
-{% set is_private = customer_doc.customer_type == "Individual" %}
-{% set is_tax_exempt = (not doc.taxes or doc.taxes|length == 0) and doc.total_taxes_and_charges == 0 %}
-{% set tax_rate = 0 if is_tax_exempt else ((doc.taxes[0].rate or (doc.total_taxes_and_charges / doc.net_total * 100 if doc.net_total else 19)) if doc.taxes else 19) %}
-{% set tax_included = doc.taxes and doc.taxes|length > 0 and doc.taxes[0].included_in_print_rate %}
-{% set has_different_shipping = doc.shipping_address_name and doc.shipping_address_name != doc.customer_address %}
-{% set shipping_addr_doc = frappe.get_doc("Address", doc.shipping_address_name) if has_different_shipping else None %}
-{% set billing_addr = frappe.get_doc("Address", doc.customer_address) if doc.customer_address else None %}
-{% set is_switzerland = shipping_addr_doc.country == "Switzerland" if shipping_addr_doc else (billing_addr.country == "Switzerland" if billing_addr else False) %}
-
+{% set bank = get_default_bank_info(doc.company) %}
+{% set pay = get_invoice_payment_context(doc) %}
+{% set gross = is_gross(doc, doc.customer) | int %}
+{% set notes = doc.items | map(attribute="delivery_note") | select | unique | list %}
+{% set shipped = frappe.get_all("Delivery Note", filters={"name": ["in", notes]}, fields=["posting_date"], order_by="posting_date desc", limit=1) if notes else [] %}
+{% set orders = doc.items | map(attribute="sales_order") | select | unique | list %}
+{% set info %}
+{{ row(_("Invoice Date") if not doc.is_return else _("Date"), date(doc.posting_date)) }}
+{% if doc.get("from_date") and doc.get("to_date") and not doc.is_return %}
+{{ row(_("Service Period") if doc.from_date != doc.to_date else _("Date of Supply"), date(doc.from_date) ~ (" – " ~ date(doc.to_date) if doc.from_date != doc.to_date else "")) }}
+{% elif not doc.is_return %}{{ row(_("Date of Supply"), date(shipped[0].posting_date if shipped else doc.posting_date)) }}{% endif %}
+{% if doc.is_return %}{{ row(_("For Invoice"), doc.return_against | e if doc.return_against else "") }}{% endif %}
+{{ row(_("Customer No."), doc.customer | e) }}
+{{ row(_("Sales Order"), orders | join(", ") | e) }}
+{% if doc.po_no and doc.po_no not in orders %}{{ row(_("Your Order No."), doc.po_no | e) }}{% endif %}
+{{ row(_("Your VAT ID"), doc.tax_id | e if doc.tax_id else "") }}
+{% if not pay.is_paid and not doc.is_return %}{{ row(_("Payable by"), date(doc.due_date), True) }}{% endif %}
+{% endset %}
 <div class="print-format-container">
-
-{{ document_header(doc, brand, _("Credit Note") if doc.is_return else _("Invoice"), is_paid, payment_mode, is_tax_exempt, is_private) }}
-
-<div class="address-section">
-  <div class="address-block">
-    <h4>{{ _("Bill To") }}</h4>
-    <p style="line-height: 1.6;">
-      <strong>{{ doc.customer_name | e }}</strong><br>
-      {% if doc.customer_address %}{{ translate_country(doc.address_display.replace('\n', '<br>'))|safe }}{% endif %}
-      {% if billing_addr and billing_addr.phone %}<br>{{ _("Phone") }}: {{ billing_addr.phone | e }}{% endif %}
-      {% if billing_addr and billing_addr.email_id %}<br>{{ _("Email") }}: {{ billing_addr.email_id | e }}{% elif doc.get("contact_email") %}<br>{{ _("Email") }}: {{ doc.contact_email | e }}{% endif %}
-      {% if doc.tax_id %}<br><strong>{{ _("VAT ID") }}:</strong> {{ doc.tax_id | e }}{% endif %}
-    </p>
-  </div>
-  {{ invoice_details_block(doc, brand, is_paid) }}
+{{ letter_top(doc, brand, _("Credit Note") if doc.is_return else _("Invoice"), doc.customer_name | e, doc.address_display, info, ("✓ " ~ _("Paid")) if pay.is_paid and not doc.is_return else "") }}
+{{ ship_to_box(doc) }}
+{{ items_table_with_prices(doc, gross) }}
+{% set rest %}{% if not doc.is_return and doc.outstanding_amount and doc.outstanding_amount > 0 and doc.docstatus == 1 and (doc.outstanding_amount - doc.grand_total) | abs > 0.005 %}<tr><td>{{ _("Already paid") }}</td><td>{{ money(doc, doc.grand_total - doc.outstanding_amount) }}</td></tr><tr><td><strong>{{ _("Outstanding Amount") }}</strong></td><td><strong>{{ money(doc, doc.outstanding_amount) }}</strong></td></tr>{% endif %}{% endset %}
+{{ totals_block(doc, gross, rest) }}
+{{ payment_box(doc, brand, pay, company_doc, bank) }}
+{{ notes_block(doc, brand, frappe.db.get_value("Address", doc.shipping_address_name or doc.customer_address, "country") if (doc.shipping_address_name or doc.customer_address) else None) }}
+{{ legal_links(brand) }}
 </div>
-
-{% if has_different_shipping and shipping_addr_doc %}
-<div style="margin-bottom: 20px;">
-  <h4 style="color: {{ brand.primary_color }}; font-size: 8pt; margin: 0 0 8px 0; border-bottom: 1px solid {{ brand.primary_color }}; padding-bottom: 4px; text-transform: uppercase; font-weight: 700; display: inline-block;">{{ _("Shipping Address") }}</h4>
-  <p style="line-height: 1.6;">
-    {% if shipping_addr_doc.address_title %}<strong>{{ shipping_addr_doc.address_title | e }}</strong><br>{% endif %}
-    {% if shipping_addr_doc.address_line1 %}{{ shipping_addr_doc.address_line1 | e }}<br>{% endif %}
-    {% if shipping_addr_doc.address_line2 %}{{ shipping_addr_doc.address_line2 | e }}<br>{% endif %}
-    {{ shipping_addr_doc.pincode | e }} {{ shipping_addr_doc.city | e }}<br>
-    {{ translate_country(shipping_addr_doc.country) }}
-    {% if shipping_addr_doc.phone %}<br>{{ _("Phone") }}: {{ shipping_addr_doc.phone | e }}{% endif %}
-  </p>
-</div>
-{% endif %}
-
-{{ items_table_with_prices(doc, is_private, is_tax_exempt, tax_rate, tax_included) }}
-
-<div class="totals-section"><div class="totals-left"></div><div class="totals-right"><table class="totals-table">
-{% if is_private and not is_tax_exempt %}
-<tr><td>{{ _("Subtotal") }}:</td><td>{{ doc.get_formatted("grand_total") }}</td></tr>
-<tr><td style="font-size: 8pt;">{{ _("incl. VAT") }} ({{ "%.0f"|format(tax_rate) }}%):</td><td style="font-size: 8pt;">{{ doc.get_formatted("total_taxes_and_charges") }}</td></tr>
-<tr class="total-row"><td>{{ _("Grand Total") }}:</td><td>{{ doc.get_formatted("grand_total") }}</td></tr>
-{% elif is_tax_exempt %}
-<tr><td>{{ _("Net Total") }}:</td><td>{{ doc.get_formatted("net_total") }}</td></tr>
-<tr class="total-row"><td>{{ _("Grand Total") }}:</td><td>{{ doc.get_formatted("grand_total") }}</td></tr>
-{% else %}
-<tr><td>{{ _("Net Total") }}:</td><td>{{ doc.get_formatted("net_total") }}</td></tr>
-{% for tax in doc.taxes %}{% set tax_desc = tax.description|replace("VAT", _("VAT"))|replace("MwSt", _("VAT"))|replace("USt", _("VAT")) %}<tr><td>{{ tax_desc }}:</td><td>{{ tax.get_formatted("tax_amount") }}</td></tr>{% endfor %}
-<tr class="total-row"><td>{{ _("Grand Total") }}:</td><td>{{ doc.get_formatted("grand_total") }}</td></tr>
-{% endif %}
-{{ outstanding_rows(doc, brand) }}
-</table></div></div>
-
-{% if doc.get("tax_exemption_reason") %}<div class="tax-notice"><strong>{{ _("Note") }}:</strong> {{ _(doc.tax_exemption_reason) }}</div>{% endif %}
-{% if is_switzerland %}<div class="origin-declaration"><strong>{{ _("Origin Declaration") }}:</strong><br>{{ _("The exporter of the products covered by this document declares that, except where otherwise clearly indicated, these products are of EEC preferential origin.") }}</div>{% endif %}
-
-{{ invoice_payment_box(doc, brand, payment_mode, is_paid, company_doc, default_bank, bic) }}
-
-{#-- Legal footer: privacy/terms links only. The imprint is NOT repeated here —
-     the Letter Head footer (fixed page footer) already carries it; rendering it
-     in the content body too duplicated the Impressum on the PDF. (Emails keep
-     the imprint in email_branding.html, since they have no page footer.) --#}
-{% if brand.privacy_policy_url or brand.terms_url %}
-<div style="margin-top:30px;padding-top:10px;border-top:1px solid #ccc;font-size:7.5pt;color:#666;line-height:1.5;">
-  {% if brand.privacy_policy_url or brand.terms_url %}
-  <div>
-    {% if brand.privacy_policy_url %}<a href="{{ brand.privacy_policy_url }}" style="color:{{ brand.primary_color }};text-decoration:none;">{{ _("Privacy Policy") }}</a>{% endif %}
-    {% if brand.privacy_policy_url and brand.terms_url %} · {% endif %}
-    {% if brand.terms_url %}<a href="{{ brand.terms_url }}" style="color:{{ brand.primary_color }};text-decoration:none;">{{ _("Terms and Conditions") }}</a>{% endif %}
-  </div>
-  {% endif %}
-</div>
-{% endif %}
-
-</div>
-
-<div id="footer-html" style="padding-bottom:8mm">{{ footer or "" }}</div>
+{{ page_footer() }}
 {%- endmacro -%}
 
 
-{#-- Full order document body (used by Bestellbestätigung + Auftragsbestätigung).
-     Title + intro text are taken from the brand dict (channel-specific, DB-configured).
-     `doc_kind` selects which title/intro to use: "acknowledgment" or "confirmation". --#}
+{#-- Order acknowledgment / confirmation. Title and intro come from the brand. --#}
 {%- macro render_order_document(doc, brand, doc_kind) -%}
-{% if doc_kind == "confirmation" %}
-  {% set title = _(brand.order_confirmation_title) %}
-  {% set intro_text = render_branding_text(brand.order_confirmation_intro, doc) %}
-{% else %}
-  {% set title = _(brand.order_ack_title) %}
-  {% set intro_text = render_branding_text(brand.order_ack_intro, doc) %}
-{% endif %}
 {% set company_doc = frappe.get_doc("Company", doc.company) %}
-{% set bank_accounts = frappe.get_all("Bank Account", filters={"company": doc.company, "is_company_account": 1}, fields=["iban", "bank", "branch_code"], order_by="is_default desc", limit=1) %}
-{% set default_bank = bank_accounts[0] if bank_accounts else {} %}
-{% set bank_doc = frappe.get_doc("Bank", default_bank.bank) if default_bank.bank else None %}
-{% set bic = bank_doc.swift_number if bank_doc else (default_bank.branch_code or "") %}
-{% set payment_mode = doc.get("shopware_erpnext_mode_of_payment") or "" %}
-{% set payment_status = doc.get("shopware_payment_status") or "" %}
-{% set online_payment_modes = ["PayPal", "Kreditkarte", "Stripe", "Klarna", "Sofort", "Apple Pay", "Google Pay", "SEPA Lastschrift"] %}
-{% set is_paid = payment_mode in online_payment_modes or payment_status == "Paid" %}
-{% set invoice_payment_modes = ["Auf Rechnung", "Invoice", "Kauf auf Rechnung", "Purchase on Account"] %}
-{% set is_invoice = payment_mode in invoice_payment_modes %}
-{% set customer_doc = frappe.get_doc("Customer", doc.customer) %}
-{% set is_private = customer_doc.customer_type == "Individual" %}
-{% set is_tax_exempt = (not doc.taxes or doc.taxes|length == 0) and doc.total_taxes_and_charges == 0 %}
-{% set tax_rate = 0 if is_tax_exempt else ((doc.taxes[0].rate or (doc.total_taxes_and_charges / doc.net_total * 100 if doc.net_total else 19)) if doc.taxes else 19) %}
-{% set tax_included = doc.taxes and doc.taxes|length > 0 and doc.taxes[0].included_in_print_rate %}
-{% set has_different_shipping = doc.shipping_address_name and doc.shipping_address_name != doc.customer_address %}
-{% set shipping_addr_doc = frappe.get_doc("Address", doc.shipping_address_name) if has_different_shipping else None %}
-{% set billing_addr = frappe.get_doc("Address", doc.customer_address) if doc.customer_address else None %}
-{% set is_switzerland = shipping_addr_doc.country == "Switzerland" if shipping_addr_doc else (billing_addr.country == "Switzerland" if billing_addr else False) %}
-
+{% set bank = get_default_bank_info(doc.company) %}
+{% set pay = get_invoice_payment_context(doc) %}
+{% set gross = is_gross(doc, doc.customer) | int %}
+{% set title = brand.order_confirmation_title if doc_kind == "confirmation" else brand.order_ack_title %}
+{% set intro = brand.order_confirmation_intro if doc_kind == "confirmation" else brand.order_ack_intro %}
+{% set info %}
+{{ row(_("Order Date"), date(doc.transaction_date)) }}
+{{ row(_("Customer No."), doc.customer | e) }}
+{% if doc.po_no and doc.po_no != doc.name %}{{ row(_("Your Order No."), doc.po_no | e) }}{% endif %}
+{{ row(_("Shipping Method"), (doc.get("shopware_shipping_method") or "") | e) }}
+{% if doc.delivery_date and doc.delivery_date != doc.transaction_date %}{{ row(_("Expected Delivery"), date(doc.delivery_date)) }}{% endif %}
+{{ row(_("Your VAT ID"), doc.tax_id | e if doc.tax_id else "") }}
+{% endset %}
 <div class="print-format-container">
-
-{{ document_header(doc, brand, title, is_paid, payment_mode, is_tax_exempt, is_private) }}
-
-<p style="margin-bottom: 15px;"><strong>{{ intro_text }}</strong></p>
-
-<div class="address-section">
-  <div class="address-block">
-    <h4>{{ _("Billing Address") }}</h4>
-    <p style="line-height: 1.6;">
-      <strong>{{ doc.customer_name | e }}</strong><br>
-      {% if doc.customer_address %}{{ translate_country(doc.address_display.replace('\n', '<br>'))|safe }}{% endif %}
-      {% if billing_addr and billing_addr.phone %}<br>{{ _("Phone") }}: {{ billing_addr.phone | e }}{% endif %}
-      {% if billing_addr and billing_addr.email_id %}<br>{{ _("Email") }}: {{ billing_addr.email_id | e }}{% elif doc.get("contact_email") %}<br>{{ _("Email") }}: {{ doc.contact_email | e }}{% endif %}
-      {% if doc.tax_id %}<br><strong>{{ _("VAT ID") }}:</strong> {{ doc.tax_id | e }}{% endif %}
-    </p>
-  </div>
-  <div class="address-block">
-    <h4>{{ _("Order Details") }}</h4>
-    <table class="info-table">
-      <tr><td>{{ _("Order Number") }}:</td><td><strong>{{ doc.name | e }}</strong></td></tr>
-      <tr><td>{{ _("Order Date") }}:</td><td>{{ frappe.utils.formatdate(doc.transaction_date, "long") }}</td></tr>
-      {% if doc.get("shopware_order_number") %}<tr><td>{{ _("Shop Order No.") }}:</td><td><strong>{{ doc.shopware_order_number | e }}</strong></td></tr>{% endif %}
-      {% if doc.po_no %}<tr><td>{{ _("Your Order No.") }}:</td><td>{{ doc.po_no | e }}</td></tr>{% endif %}
-      {% if doc.get("delivery_date") %}<tr><td>{{ _("Delivery Date") }}:</td><td>{{ frappe.utils.formatdate(doc.delivery_date, "long") }}</td></tr>{% endif %}
-    </table>
-  </div>
+{{ letter_top(doc, brand, _(title), doc.customer_name | e, doc.address_display, info, ("✓ " ~ _("Paid")) if pay.is_paid else "") }}
+<p class="nd-intro">{{ render_branding_text(intro, doc) }}</p>
+{{ ship_to_box(doc) }}
+{{ items_table_with_prices(doc, gross) }}
+{{ totals_block(doc, gross) }}
+{{ payment_box(doc, brand, pay, company_doc, bank) }}
+{{ notes_block(doc, brand) }}
+{{ legal_links(brand) }}
 </div>
+{{ page_footer() }}
+{%- endmacro -%}
 
-{% if has_different_shipping and shipping_addr_doc %}
-<div style="margin-bottom: 20px;">
-  <h4 style="color: {{ brand.primary_color }}; font-size: 8pt; margin: 0 0 8px 0; border-bottom: 1px solid {{ brand.primary_color }}; padding-bottom: 4px; text-transform: uppercase; font-weight: 700; display: inline-block;">{{ _("Shipping Address") }}</h4>
-  <p style="line-height: 1.6;">
-    {% if shipping_addr_doc.address_title %}<strong>{{ shipping_addr_doc.address_title | e }}</strong><br>{% endif %}
-    {% if shipping_addr_doc.address_line1 %}{{ shipping_addr_doc.address_line1 | e }}<br>{% endif %}
-    {% if shipping_addr_doc.address_line2 %}{{ shipping_addr_doc.address_line2 | e }}<br>{% endif %}
-    {{ shipping_addr_doc.pincode | e }} {{ shipping_addr_doc.city | e }}<br>
-    {{ translate_country(shipping_addr_doc.country) }}
-    {% if shipping_addr_doc.phone %}<br>{{ _("Phone") }}: {{ shipping_addr_doc.phone | e }}{% endif %}
-  </p>
+
+{%- macro render_quotation_document(doc, brand) -%}
+{% set gross = (is_gross(doc, doc.party_name) | int) if doc.quotation_to == "Customer" else 0 %}
+{% set info %}
+{{ row(_("Date"), date(doc.transaction_date)) }}
+{{ row(_("Valid until"), date(doc.valid_till), True) }}
+{% if doc.quotation_to == "Customer" %}{{ row(_("Customer No."), doc.party_name | e) }}{% endif %}
+{% endset %}
+<div class="print-format-container">
+{{ letter_top(doc, brand, _("Quotation"), (doc.customer_name or doc.party_name) | e, doc.address_display, info) }}
+<p class="nd-intro">{{ _("Thank you for your inquiry. We are pleased to offer you:") }}</p>
+{{ items_table_with_prices(doc, gross) }}
+{{ totals_block(doc, gross) }}
+{{ notes_block(doc, brand) }}
+{{ legal_links(brand) }}
 </div>
-{% endif %}
+{{ page_footer() }}
+{%- endmacro -%}
 
-{{ items_table_with_prices(doc, is_private, is_tax_exempt, tax_rate, tax_included) }}
 
-{{ totals_block(doc, is_private, is_tax_exempt, tax_rate) }}
-
-{% if doc.get("tax_exemption_reason") %}<div class="tax-notice"><strong>{{ _("Note") }}:</strong> {{ _(doc.tax_exemption_reason) }}</div>{% endif %}
-{% if is_switzerland %}<div class="origin-declaration"><strong>{{ _("Origin Declaration") }}:</strong><br>{{ _("The exporter of the products covered by this document declares that, except where otherwise clearly indicated, these products are of EEC preferential origin.") }}</div>{% endif %}
-
-{{ payment_box(doc, brand, is_paid, payment_mode, is_invoice, company_doc, default_bank, bic) }}
-
-{#-- Legal footer: privacy/terms links only. The imprint is NOT repeated here —
-     the Letter Head footer (fixed page footer) already carries it. --#}
-{% if brand.privacy_policy_url or brand.terms_url %}
-<div style="margin-top:30px;padding-top:10px;border-top:1px solid #ccc;font-size:7.5pt;color:#666;line-height:1.5;">
-  {% if brand.privacy_policy_url or brand.terms_url %}
-  <div>
-    {% if brand.privacy_policy_url %}<a href="{{ brand.privacy_policy_url }}" style="color:{{ brand.primary_color }};text-decoration:none;">{{ _("Privacy Policy") }}</a>{% endif %}
-    {% if brand.privacy_policy_url and brand.terms_url %} · {% endif %}
-    {% if brand.terms_url %}<a href="{{ brand.terms_url }}" style="color:{{ brand.primary_color }};text-decoration:none;">{{ _("Terms and Conditions") }}</a>{% endif %}
-  </div>
-  {% endif %}
+{%- macro render_purchase_order_document(doc, brand) -%}
+{% set info %}
+{{ row(_("Order Date"), date(doc.transaction_date)) }}
+{% if doc.schedule_date and doc.schedule_date != doc.transaction_date %}{{ row(_("Required by"), date(doc.schedule_date), True) }}{% endif %}
+{{ row(_("Your Offer"), (doc.get("supplier_quotation_no") or "") | e) }}
+{% endset %}
+<div class="print-format-container">
+{{ letter_top(doc, brand, _("Purchase Order"), doc.supplier_name | e, doc.address_display, info) }}
+<p class="nd-intro">{{ _("Please supply the following items and quote our order number {0} on the delivery note and invoice.").format("<strong>" ~ (doc.name | e) ~ "</strong>") }}</p>
+{% if doc.shipping_address_display %}<div class="nd-box"><span class="nd-label">{{ _("Delivery to") }}</span> <b>{{ (doc.get("customer_name") or doc.company) | e }}</b>{{ address_lines(doc.shipping_address_display, doc.company) | replace("<br>", ", ") }}</div>{% endif %}
+{{ items_table_with_prices(doc, 0) }}
+{{ totals_block(doc, 0) }}
+{{ notes_block(doc, brand) }}
 </div>
-{% endif %}
+{{ page_footer() }}
+{%- endmacro -%}
 
+
+{#-- Delivery note for the parcel: delivery address in the window, no prices. --#}
+{%- macro render_delivery_document(doc, brand) -%}
+{% set orders = doc.items | map(attribute="against_sales_order") | select | unique | list %}
+{% set title = frappe.db.get_value("Address", doc.shipping_address_name or doc.customer_address, "address_title") if (doc.shipping_address_name or doc.customer_address) else "" %}
+{% set info %}
+{{ row(_("Date"), date(doc.posting_date)) }}
+{{ row(_("Sales Order"), orders | join(", ") | e) }}
+{% if doc.po_no and doc.po_no not in orders %}{{ row(_("Your Order No."), doc.po_no | e) }}{% endif %}
+{{ row(_("Customer No."), doc.customer | e) }}
+{{ row(_("Shipping Method"), (doc.get("shopware_shipping_method") or "") | e) }}
+{% endset %}
+{% set shipping_item = frappe.db.get_single_value("Shopware Setting", "shipping_item") or "" %}
+<div class="print-format-container">
+{{ letter_top(doc, brand, _(brand.delivery_note_title), recipient_name(title, doc.customer_name), doc.shipping_address or doc.address_display, info) }}
+<p class="nd-intro">{{ render_branding_text(brand.delivery_note_intro, doc) }}</p>
+<table class="items-table">
+<thead><tr class="nd-gap"><th colspan="4"></th></tr><tr><th style="width: 8mm;">{{ _("Pos.") }}</th><th style="width: 32mm;">{{ _("Item No.") }}</th><th>{{ _("Item") }}</th><th class="text-right">{{ _("Qty") }}</th></tr></thead>
+<tbody>{% for item in doc.items | rejectattr("item_code", "equalto", shipping_item) %}
+<tr><td class="nd-sub">{{ loop.index }}</td><td>{{ item.item_code | e }}</td><td><span class="nd-name">{{ item.item_name | e }}</span></td><td class="text-right"><strong>{{ number(item.qty) }}</strong> {{ _(item.uom) }}</td></tr>
+{% endfor %}</tbody></table>
+{% if doc.get("terms") %}<div class="nd-note">{{ doc.terms }}</div>{% endif %}
 </div>
-
-<div id="footer-html" style="padding-bottom:8mm">{{ footer or "" }}</div>
+{{ page_footer() }}
 {%- endmacro -%}
